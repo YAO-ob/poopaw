@@ -1,0 +1,26 @@
+# ===== 后端核心（最小可运行集合）=====
+fastapi>=0.110,<0.116
+uvicorn[standard]>=0.27,<0.32
+sqlalchemy>=2.0,<2.1
+alembic>=1.13,<1.15
+pydantic>=2.6,<3
+pydantic-settings>=2.2,<3
+python-multipart>=0.0.9
+python-dotenv>=1.0
+
+# ===== 测试 =====
+pytest>=8.0,<9
+httpx>=0.27,<0.29
+
+# ===== 可选：切换到 MySQL 时取消注释 =====
+# pymysql>=1.1
+# cryptography>=42.0
+
+# ===== AI 分析模块（会话 B）=====
+# OpenCV 特征提取（降级链核心，始终需要）
+numpy>=1.26,<3
+opencv-python-headless>=4.9,<6
+# 多模态大模型直判（OpenAI 兼容接口；不配 VLM_API_KEY 时自动降级，可不装）
+openai>=1.40,<4
+# YOLOv8 目标检测（会拉取 torch；权重未缓存时自动降级，可不装）
+ultralytics>=8.2,<9

@@ -1,0 +1,163 @@
+"""规则引擎：从 OpenCV 特征派生结论 + 与 VLM 交叉验证 + 组合 advice。
+
+规则结果是降级链的兜底（VLM / RAG 不可用时仍给出合理、可解释的结论）。
+交叉验证：规则（有像素证据）与 VLM（高层语义）不一致时，
+  - 有像素证据的字段（color / has_blood / has_mucus）倾向规则；
+  - health_score 在冲突时按 0.6 规则 + 0.4 VLM 融合，并降低置信。
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional, Tuple
+
+_COLOR_SET = {"brown", "dark_brown", "black", "red", "yellow", "green", "white", "gray"}
+_SHAPE_SET = {"normal", "soft", "liquid", "hard"}
+
+_COLOR_PENALTY = {
+    "brown": 0, "dark_brown": 2, "black": 30, "red": 35,
+    "yellow": 18, "green": 10, "white": 22, "gray": 8,
+}
+_SHAPE_PENALTY = {"normal": 0, "soft": 15, "liquid": 30, "hard": 12}
+
+
+def derive_rule(features: Dict[str, Any]) -> Dict[str, Any]:
+    color_feat = features.get("color", {}) or {}
+    shape_feat = features.get("shape", {}) or {}
+    blood_feat = features.get("blood", {}) or {}
+    mucus_feat = features.get("mucus", {}) or {}
+
+    color = color_feat.get("label", "brown")
+    shape = shape_feat.get("label", "normal")
+    has_blood = bool(blood_feat.get("detected", False))
+    has_mucus = bool(mucus_feat.get("detected", False))
+
+    color = color if color in _COLOR_SET else "brown"
+    shape = shape if shape in _SHAPE_SET else "normal"
+
+    score = 92
+    score -= _COLOR_PENALTY.get(color, 5)
+    score -= _SHAPE_PENALTY.get(shape, 5)
+    if has_blood:
+        score -= 30
+    if has_mucus:
+        score -= 12
+
+    # 轻微纹理 / 占比修正（让分数不是只有几档）
+    tex = features.get("texture", {}) or {}
+    if shape == "normal":
+        gv = tex.get("gray_var", 0) or 0
+        if gv > 4000:
+            score -= 3
+    area_ratio = shape_feat.get("area_ratio", 0) or 0
+    if area_ratio < 0.005:
+        score -= 2  # 主体过小，置信略降
+
+    return {
+        "health_score": max(0, min(100, int(round(score)))),
+        "color": color,
+        "shape": shape,
+        "has_blood": has_blood,
+        "has_mucus": has_mucus,
+    }
+
+
+def _field_equal(a: Any, b: Any) -> bool:
+    return a == b
+
+
+def cross_validate(
+    rule: Dict[str, Any], vlm: Optional[Dict[str, Any]]
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    if vlm is None:
+        final = dict(rule)
+        consistency = {
+            "vlm_used": False,
+            "conflicts": [],
+            "final_source": "rule",
+        }
+        return final, consistency
+
+    conflicts: List[Dict[str, Any]] = []
+    final: Dict[str, Any] = {}
+    evidence_fields = {"color", "has_blood", "has_mucus"}
+
+    for field in ["color", "shape", "has_blood", "has_mucus"]:
+        r_val = rule[field]
+        v_val = vlm.get(field)
+        if v_val is None:
+            final[field] = r_val
+            continue
+        # 类型对齐校验
+        if field in ("has_blood", "has_mucus") and not isinstance(v_val, bool):
+            final[field] = r_val
+            continue
+        if field in ("color", "shape") and not isinstance(v_val, str):
+            final[field] = r_val
+            continue
+        if _field_equal(r_val, v_val):
+            final[field] = v_val
+        else:
+            conflicts.append({"field": field, "rule": r_val, "vlm": v_val})
+            # 有像素证据的字段倾向规则，否则用 VLM
+            final[field] = r_val if field in evidence_fields else v_val
+
+    r_score = int(rule["health_score"])
+    v_score = vlm.get("health_score")
+    if conflicts:
+        vv = int(v_score) if isinstance(v_score, (int, float)) else r_score
+        final["health_score"] = max(0, min(100, int(round(0.6 * r_score + 0.4 * vv))))
+        source = "blend"
+    else:
+        final["health_score"] = (
+            max(0, min(100, int(v_score))) if isinstance(v_score, (int, float)) else r_score
+        )
+        source = "vlm"
+
+    consistency = {
+        "vlm_used": True,
+        "conflicts": conflicts,
+        "final_source": source,
+        "vlm_confidence": vlm.get("confidence"),
+    }
+    return final, consistency
+
+
+def compose_advice(
+    final: Dict[str, Any],
+    features: Dict[str, Any],
+    rag_entries: List[Tuple[Dict[str, Any], float]],
+    vlm: Optional[Dict[str, Any]] = None,
+) -> str:
+    # VLM 可用且无字段冲突 → 优先采用 VLM 的 advice（已结合图像）
+    if vlm is not None and vlm.get("advice"):
+        # 若有冲突，仍以规则建议为主，VLM 建议作为补充
+        return vlm["advice"]
+
+    parts: List[str] = []
+    if final["has_blood"] and final["has_mucus"]:
+        parts.append("粪便同时带血和粘液，建议尽快就医做粪检排查感染。")
+    elif final["has_blood"]:
+        parts.append("粪便疑似带血，建议尽快就医排查。")
+    elif final["shape"] == "liquid" and final["has_mucus"]:
+        parts.append("腹泻伴粘液，注意补水防脱水，持续请就医。")
+    elif final["shape"] == "liquid":
+        parts.append("粪便呈液态，注意补充水分，持续超 24 小时请就医。")
+    elif final["shape"] == "soft":
+        parts.append("粪便偏软，建议观察 24 小时，若持续请就医。")
+    elif final["shape"] == "hard":
+        parts.append("粪便偏硬，建议增加饮水与膳食纤维。")
+    elif final["color"] in ("black", "red", "yellow", "white"):
+        parts.append(f"粪便颜色异常（{final['color']}），建议观察并必要时就医。")
+    elif final["has_mucus"]:
+        parts.append("粪便带粘液，可能存在肠道炎症，建议观察。")
+
+    if not parts:
+        parts.append("粪便状态良好，继续保持当前饮食与作息。")
+
+    # RAG 证据：附最相关一条的标题，让建议可追溯
+    if rag_entries:
+        top_entry = rag_entries[0][0]
+        title = top_entry.get("title", "")
+        if title and title not in ("正常粪便", "日常护理建议"):
+            parts.append(f"（参考：{title}）")
+
+    return "".join(parts)

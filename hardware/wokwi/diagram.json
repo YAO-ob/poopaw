@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "author": "",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-v1", "id": "esp", "top": -20, "left": -10, "attrs": {} },
+    { "type": "wokwi-ili9341", "id": "lcd", "top": 40, "left": 280, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:IO13", "lcd:SDI", "green", "" ],
+    [ "esp:IO14", "lcd:SCK", "green", "" ],
+    [ "esp:IO15", "lcd:CS",  "green", "" ],
+    [ "esp:IO2",  "lcd:DC",  "blue",  "" ],
+    [ "esp:3V3",  "lcd:VCC", "red",   "" ],
+    [ "esp:3V3",  "lcd:LED", "red",   "" ],
+    [ "esp:3V3",  "lcd:RST", "orange","" ],
+    [ "esp:GND",  "lcd:GND", "black", "" ]
+  ]
+}

@@ -1,0 +1,201 @@
+// 宠物猫粪便健康监测系统 —— ESP32-CAM 主程序
+// 状态机：BOOT → IDLE →(称重事件)→ CAPTURE → UPLOAD → POLL → RESULT → IDLE
+// 契约见 backend/API.md：timestamp 为 Unix 毫秒，响应 {code,message,data}
+
+#include <Arduino.h>
+#include "config.h"
+#include "display.h"
+#include "scale.h"
+#include "camera.h"
+#include "net.h"
+#include "cache.h"
+
+#if DBG_LOG
+#define LOG(...) Serial.printf(__VA_ARGS__)
+#else
+#define LOG(...)
+#endif
+
+enum class State : uint8_t { Boot, Idle, Capture, Upload, Poll, Hold, ErrHold };
+
+static State    g_state = State::Boot;
+static String   g_curAnalysisId;
+static uint32_t g_pollStart   = 0;
+static uint32_t g_nextPoll    = 0;
+static uint32_t g_holdUntil   = 0;
+static uint32_t g_nextSample  = 0;
+static uint32_t g_nextRetry   = 0;
+static float    g_lastWeight  = NAN;
+static AnalysisResult g_result;
+
+// 处理一张已拍好的照片：上传成功→开始轮询；网络失败→缓存；业务错误→报错不缓存
+static void handlePhoto(CapturedPhoto& photo, float weight, int64_t ts) {
+  if (!timeSynced() || ts == 0) {
+    // 时间未同步：先缓存，待 NTP 同步后由重试任务补传（补传时用当前时间）
+    cacheSave(photo.data, photo.len, 0, weight);
+    displayShowProgress("时间未同步", "已缓存待补传");
+    return;
+  }
+
+  displayShowScreen(Screen::Uploading);
+  String aid; int code; String msg;
+  UploadResult r = uploadPhoto(photo.data, photo.len, ts, weight, aid, code, msg);
+  if (r == UP_OK) {
+    g_curAnalysisId = aid;
+    g_pollStart = millis();
+    g_nextPoll = millis();
+    g_state = State::Poll;
+    displayShowScreen(Screen::Analyzing);
+    LOG("[MAIN] upload ok, polling %s\n", aid.c_str());
+  } else if (r == UP_NET_ERR) {
+    cacheSave(photo.data, photo.len, ts, weight);
+    displayShowProgress("网络异常", "图片已缓存，将自动补传");
+    g_holdUntil = millis() + 4000;
+    g_state = State::Hold;
+  } else {
+    // 业务错误（code!=0）：不缓存，参数错误重试也无效
+    displayShowError("上传被拒: " + msg);
+    g_holdUntil = millis() + 5000;
+    g_state = State::ErrHold;
+  }
+}
+
+// 后台：补传缓存
+static void retryCache() {
+  if (!wifiConnected() || !timeSynced()) return;
+  if (millis() < g_nextRetry) return;
+  g_nextRetry = millis() + RETRY_INTERVAL_MS;
+  if (cacheCount() == 0) return;
+
+  LOG("[MAIN] retrying cached uploads (%d pending)\n", cacheCount());
+  String path; int64_t ts; float weight; size_t len;
+  if (!cachePeekOldest(path, ts, weight, len)) return;
+
+  uint8_t* buf = nullptr; size_t blen = 0;
+  if (!cacheLoad(path, buf, blen)) { cacheRemove(path); return; }
+
+  int64_t useTs = (ts != 0) ? ts : nowMillis();  // 捕获时未同步则用当前时间
+  String aid; int code; String msg;
+  UploadResult r = uploadPhoto(buf, blen, useTs, weight, aid, code, msg);
+  free(buf);
+
+  if (r == UP_OK) {
+    cacheRemove(path);
+    LOG("[MAIN] cached upload ok %s\n", path.c_str());
+    // 补传成功不抢当前界面，仅记日志；若处于 Idle 可刷新提示
+    if (g_state == State::Idle) displayShowProgress("补传成功", "已上传历史图片");
+  } else if (r == UP_BUS_ERR) {
+    cacheRemove(path);  // 业务错误，丢弃避免死循环
+    LOG("[MAIN] cached upload rejected, dropped %s\n", path.c_str());
+  }
+  // NET_ERR：保留，下次再试
+}
+
+void setup() {
+  Serial.begin(SERIAL_BAUD);
+  delay(200);
+  Serial.println("\n==== Litter Monitor ESP32-CAM boot ====");
+
+  displayInit();
+  displayShowScreen(Screen::Boot);
+
+  displayShowProgress("初始化", "启动缓存...");
+  cacheInit();
+
+  displayShowProgress("初始化", "校准称重...");
+  scaleInit();
+
+  displayShowProgress("初始化", "连接 WiFi...");
+  wifiConnect();
+
+  displayShowProgress("初始化", "初始化摄像头...");
+  cameraInit();
+
+  displayShowProgress("初始化", "同步 NTP 时间...");
+  ntpSync();
+
+  g_nextSample = millis();
+  g_nextRetry  = millis() + 5000;
+  g_state = State::Idle;
+  displayShowScreen(Screen::Idle);
+  Serial.println("[MAIN] ready, entering idle");
+}
+
+void loop() {
+  wifiEnsure();
+  ntpRetry();
+
+  switch (g_state) {
+    case State::Idle: {
+      retryCache();
+      if (millis() >= g_nextSample) {
+        g_nextSample = millis() + SCALE_SAMPLE_INTERVAL_MS;
+        float w = scaleReadGrams();
+        if (!isnan(w)) { g_lastWeight = w; displayShowWeight(w); }
+        if (scaleCheckEvent(w)) {
+          Serial.printf("[MAIN] defecation event! weight=%.1fg\n", g_lastWeight);
+          g_state = State::Capture;
+          displayShowScreen(Screen::Capturing);
+        }
+      }
+      break;
+    }
+
+    case State::Capture: {
+      CapturedPhoto photo;
+      float w = g_lastWeight;   // NaN 时上传函数会自动省略 weight_g 字段
+      if (cameraCapture(photo) && photo.len > 0) {
+        int64_t ts = nowMillis();
+        LOG("[MAIN] captured %u bytes, ts=%lld\n", (unsigned)photo.len, (long long)ts);
+        handlePhoto(photo, w, ts);
+        photo.release();
+      } else {
+        displayShowError("拍照失败");
+        g_holdUntil = millis() + 4000;
+        g_state = State::ErrHold;
+      }
+      break;
+    }
+
+    case State::Poll: {
+      if (millis() - g_pollStart > POLL_TIMEOUT_MS) {
+        displayShowError("分析超时");
+        g_holdUntil = millis() + 5000;
+        g_state = State::ErrHold;
+        break;
+      }
+      if (millis() >= g_nextPoll) {
+        g_nextPoll = millis() + POLL_INTERVAL_MS;
+        PollResult pr = pollAnalysis(g_curAnalysisId, g_result);
+        if (pr == POLL_COMPLETED) {
+          displayShowResult(g_result);
+          g_holdUntil = millis() + 15000;
+          g_state = State::Hold;
+        } else if (pr == POLL_FAILED) {
+          displayShowError("分析失败: " + g_result.errorMessage);
+          g_holdUntil = millis() + 8000;
+          g_state = State::ErrHold;
+        } else if (pr == POLL_BUS_ERR) {
+          displayShowError("查询失败: " + g_result.errorMessage);
+          g_holdUntil = millis() + 5000;
+          g_state = State::ErrHold;
+        }
+        // PENDING / NET_ERR：继续等
+      }
+      break;
+    }
+
+    case State::Hold:
+    case State::ErrHold: {
+      retryCache();
+      if (millis() >= g_holdUntil) {
+        g_state = State::Idle;
+        displayShowScreen(Screen::Idle);
+      }
+      break;
+    }
+
+    default:
+      break;
+  }
+}

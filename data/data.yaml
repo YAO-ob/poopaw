@@ -1,0 +1,9 @@
+# YOLOv8 数据集配置 —— 猫粪便检测（第一阶段：单类 feces）
+# 运行 04_split_dataset.py 会用绝对路径重写下面的 path。
+path: .
+train: images/train
+val: images/val
+test: images/test
+nc: 1
+names:
+  0: feces
