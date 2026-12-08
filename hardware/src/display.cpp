@@ -1,8 +1,7 @@
 #include "display.h"
 #include "config.h"
 #include <TFT_eSPI.h>
-#include <Fonts/FreeSansBold24pt7b.h>
-#include <Fonts/FreeSans9pt7b.h>
+// FreeSans9pt7b / FreeSansBold24pt7b 由 User_Setup.h 的 LOAD_GFXFF 经 gfxfont.h 自动加载，无需手动 include
 
 static TFT_eSPI tft = TFT_eSPI();
 static Screen g_lastScreen = Screen::Boot;

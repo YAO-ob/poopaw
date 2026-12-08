@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include <time.h>
 #include <sys/time.h>
+#include <math.h>
 
 static bool     g_timeSynced = false;
 static uint32_t g_lastNtpRetry = 0;

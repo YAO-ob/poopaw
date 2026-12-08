@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "author": "",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "wokwi-esp32-devkit-v1", "id": "esp", "top": -20, "left": -10, "attrs": {} },
+    { "type": "board-ili9341-cap-touch", "id": "lcd", "top": 40, "left": 280, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:D23", "lcd:MOSI", "green",  "" ],
+    [ "esp:D18", "lcd:SCK",  "green",  "" ],
+    [ "esp:D5",  "lcd:CS",   "green",  "" ],
+    [ "esp:D2",  "lcd:D/C",  "blue",   "" ],
+    [ "esp:D4",  "lcd:RST",  "orange", "" ],
+    [ "esp:VIN", "lcd:VCC",  "red",    "" ],
+    [ "esp:GND", "lcd:GND",  "black",  "" ]
+  ]
+}

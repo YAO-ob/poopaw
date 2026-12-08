@@ -3,6 +3,7 @@
 // 契约见 backend/API.md：timestamp 为 Unix 毫秒，响应 {code,message,data}
 
 #include <Arduino.h>
+#include <math.h>
 #include "config.h"
 #include "display.h"
 #include "scale.h"

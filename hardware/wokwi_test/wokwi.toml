@@ -1,0 +1,3 @@
+[wokwi]
+version = 1
+firmware = '.pio/build/esp32-wokwi-test/firmware.elf'

@@ -216,9 +216,18 @@ pio device monitor      # 串口日志，波特率 115200
 
 > 与真机引脚完全对应：真机 RST 接 EN、BL 接 3V3，仿真里 RST/BL 都接 3V3，效果一致（`TFT_RST = -1`，靠软件复位初始化屏幕）。
 
-### 8.4 在浏览器版 wokwi.com 运行（备选）
+### 8.4 在浏览器版 wokwi.com 运行（免安装，最快上手）
 
-浏览器版无法访问本机 `127.0.0.1`，需把后端暴露到公网（如 `ngrok http 8000`），并把 `include/config.h` 的 `BACKEND_BASE` 改成公网地址后重新编译。多文件工程建议仍用 VS Code 扩展；若必须用网页版，可把 `src/*.cpp` 合并为单个 `.ino` 粘贴到 Wokwi 编辑器（库选 TFT_eSPI、ArduinoJson）。
+仓库已备好单文件演示 [litter_monitor_web.ino](file:///c:/Users/YAOob/Desktop/毕设/hardware/wokwi/litter_monitor_web.ino)：把摄像头/称重替换为软件模拟，显示改用 Adafruit_ILI9341（引脚在构造函数里传，无需配置文件），**业务逻辑（状态机 / 排便判定 / multipart 上传 / 轮询 / 缓存）与真实固件完全一致**，可直接粘到 wokwi.com 网页版用云端编译器运行——本地无需装 PlatformIO / 工具链。
+
+步骤：
+1. 打开 <https://wokwi.com> ，新建工程选 **ESP32**，添加 **ILI9341** 屏；
+2. 按 §8.3 接线：IO13→SDI、IO14→SCK、IO15→CS、IO2→DC，VCC/LED/RST 接 3V3，GND 接 GND；
+3. 清空编辑器，把 `litter_monitor_web.ino` 整个粘贴进去；
+4. 点 ▶ 运行（Wokwi 自动解析 `Adafruit ILI9341`、`ArduinoJson` 等依赖并云端编译）；
+5. 观察串口：`[SCALE] simulation mode` → 重量曲线变化 → `[MAIN] defecation event!` → 屏幕依次显示待机 / 拍照 / 上传 / 分析。
+
+> 注意：Wokwi 云端访问不到你本机 `127.0.0.1:8000`。要跑通「上传成功 → 轮询 → 结果页」的完整链路，需把后端用隧道（`ngrok http 8000` 等）暴露到公网，并把 `litter_monitor_web.ino` 顶部的 `BACKEND_BASE` 改成公网地址后重新运行。否则会走到「网络异常 → 缓存 → 补传」的降级分支——同样能验证断网处理逻辑。
 
 ### 8.5 验证排便触发逻辑
 
