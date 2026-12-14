@@ -3,8 +3,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
+from dotenv import load_dotenv
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# 启动时把 .env 加载进 os.environ，供直接 os.getenv 的模块（如 ai/detector.py）读取
+load_dotenv()
 
 
 class Settings(BaseSettings):
