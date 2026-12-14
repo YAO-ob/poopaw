@@ -70,7 +70,8 @@
 #define TFT_SCK   18
 #define TFT_CS    15
 #define TFT_DC    2
-// RST -> 3V3（仿真中），BL -> 3V3
+#define TFT_RST   4
+// BL -> 3V3
 
 // ============================================================================
 //  仿真用最小有效 JPEG（16x16 棕色），代替 OV2640 实拍
@@ -141,7 +142,7 @@ struct CapturedPhoto { uint8_t* data = nullptr; size_t len = 0;
 // ============================================================================
 //  显示层（Adafruit_ILI9341，横屏 320x240）
 // ============================================================================
-static Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC);
+static Adafruit_ILI9341 tft = Adafruit_ILI9341(TFT_CS, TFT_DC, TFT_RST);
 static Screen g_lastScreen = Screen::Boot;
 
 #define COL_BG_NORMAL  0x18C3
@@ -162,8 +163,7 @@ static void drawHeader(const String& title) {
 }
 
 void displayInit() {
-  SPI.begin(TFT_SCK, -1, TFT_MOSI, TFT_CS);   // 用 HSPI 引脚（与真机一致）
-  tft.begin(40000000, &SPI);
+  tft.begin();
   tft.setRotation(1);
   tft.fillScreen(ILI9341_BLACK);
 }
@@ -172,13 +172,13 @@ void displayShowScreen(Screen s) {
   g_lastScreen = s;
   tft.fillScreen(ILI9341_BLACK);
   switch (s) {
-    case Screen::Boot:       drawHeader("LITTER MONITOR");       drawCentered("启动中...",   120, ILI9341_WHITE, ILI9341_BLACK, 2); break;
-    case Screen::Idle:       drawHeader("LITTER MONITOR - 待机"); drawCentered("等待排便",   110, ILI9341_WHITE, ILI9341_BLACK, 2);
-                                                                 drawCentered("称重: -- g", 150, ILI9341_WHITE, ILI9341_BLACK, 1); break;
-    case Screen::Capturing:  drawHeader("采集中");               drawCentered("拍照中...",   120, ILI9341_WHITE, ILI9341_BLACK, 2); break;
-    case Screen::Uploading:  drawHeader("上传中");               drawCentered("正在上传",   120, ILI9341_WHITE, ILI9341_BLACK, 2); break;
-    case Screen::Analyzing:  drawHeader("分析中");               drawCentered("AI 分析中...", 110, ILI9341_WHITE, ILI9341_BLACK, 2);
-                                                                 drawCentered("请稍候",      145, ILI9341_WHITE, ILI9341_BLACK, 1); break;
+    case Screen::Boot:       drawHeader("LITTER MONITOR");       drawCentered("BOOTING...",   120, ILI9341_WHITE, ILI9341_BLACK, 2); break;
+    case Screen::Idle:       drawHeader("LITTER MONITOR - IDLE"); drawCentered("WAITING...",   110, ILI9341_WHITE, ILI9341_BLACK, 2);
+                                                                 drawCentered("Weight: -- g", 150, ILI9341_WHITE, ILI9341_BLACK, 1); break;
+    case Screen::Capturing:  drawHeader("CAPTURING");               drawCentered("TAKING PHOTO...",   120, ILI9341_WHITE, ILI9341_BLACK, 2); break;
+    case Screen::Uploading:  drawHeader("UPLOADING");               drawCentered("UPLOADING...",   120, ILI9341_WHITE, ILI9341_BLACK, 2); break;
+    case Screen::Analyzing:  drawHeader("ANALYZING");               drawCentered("AI ANALYZING...", 110, ILI9341_WHITE, ILI9341_BLACK, 2);
+                                                                 drawCentered("PLEASE WAIT",      145, ILI9341_WHITE, ILI9341_BLACK, 1); break;
     default: break;
   }
 }
@@ -192,7 +192,7 @@ void displayShowProgress(const String& title, const String& sub) {
 void displayShowError(const String& msg) {
   g_lastScreen = Screen::ErrorText;
   tft.fillScreen(ILI9341_RED);
-  drawCentered("错误", 30, ILI9341_WHITE, ILI9341_RED, 2);
+  drawCentered("ERROR", 30, ILI9341_WHITE, ILI9341_RED, 2);
   tft.setTextColor(ILI9341_WHITE, ILI9341_RED);
   tft.setTextSize(1);
   tft.setCursor(10, 70);
@@ -202,7 +202,7 @@ void displayShowError(const String& msg) {
 void displayShowWeight(float grams) {
   if (g_lastScreen != Screen::Idle) return;
   tft.fillRect(0, 140, 320, 30, ILI9341_BLACK);
-  char buf[32]; snprintf(buf, sizeof(buf), "称重: %.1f g", grams);
+  char buf[32]; snprintf(buf, sizeof(buf), "Weight: %.1f g", grams);
   drawCentered(buf, 155, ILI9341_WHITE, ILI9341_BLACK, 1);
 }
 
@@ -222,19 +222,19 @@ void displayShowResult(const AnalysisResult& r) {
   String line1, line2;
   if (crit) {
     g_lastScreen = Screen::ResultCrit;
-    line1 = "疑似异常，请就医";
-    line2 = r.hasBlood ? "检测到带血" : String("健康分偏低 ") + scoreStr;
-    drawScorePage(COL_BG_CRIT, "健康警告", scoreStr, line1, line2);
+    line1 = "ABNORMAL - SEE VET";
+    line2 = r.hasBlood ? "Blood detected" : String("Low score ") + scoreStr;
+    drawScorePage(COL_BG_CRIT, "HEALTH WARNING", scoreStr, line1, line2);
   } else if (warn) {
     g_lastScreen = Screen::ResultWarn;
-    line1 = "健康状况留意";
-    line2 = r.hasMucus ? "检测到粘液" : String("健康分 ") + scoreStr;
-    drawScorePage(COL_BG_WARN, "健康提醒", scoreStr, line1, line2);
+    line1 = "WATCH YOUR CAT";
+    line2 = r.hasMucus ? "Mucus detected" : String("Score ") + scoreStr;
+    drawScorePage(COL_BG_WARN, "HEALTH NOTICE", scoreStr, line1, line2);
   } else {
     g_lastScreen = Screen::ResultNormal;
-    line1 = "健康分 " + scoreStr;
-    line2 = r.color.length() ? ("颜色:" + r.color + " 性状:" + r.shape) : "状态正常";
-    drawScorePage(COL_BG_NORMAL, "分析完成", scoreStr, line1, line2);
+    line1 = "Score " + scoreStr;
+    line2 = r.color.length() ? ("Color:" + r.color + " Shape:" + r.shape) : "Normal";
+    drawScorePage(COL_BG_NORMAL, "ANALYSIS DONE", scoreStr, line1, line2);
   }
 }
 
@@ -503,7 +503,7 @@ static float    g_lastWeight = NAN;
 static AnalysisResult g_result;
 
 static void handlePhoto(CapturedPhoto& photo, float weight, int64_t ts) {
-  if (!timeSynced() || ts == 0) { cacheSave(photo.data, photo.len, 0, weight); displayShowProgress("时间未同步", "已缓存待补传"); return; }
+  if (!timeSynced() || ts == 0) { cacheSave(photo.data, photo.len, 0, weight); displayShowProgress("TIME NOT SYNCED", "Cached, will retry"); return; }
   displayShowScreen(Screen::Uploading);
   String aid; int code; String msg;
   UploadResult r = uploadPhoto(photo.data, photo.len, ts, weight, aid, code, msg);
@@ -511,10 +511,10 @@ static void handlePhoto(CapturedPhoto& photo, float weight, int64_t ts) {
     g_curAnalysisId = aid; g_pollStart = millis(); g_nextPoll = millis(); g_state = State::Poll;
     displayShowScreen(Screen::Analyzing); LOG("[MAIN] upload ok, polling %s\n", aid.c_str());
   } else if (r == UP_NET_ERR) {
-    cacheSave(photo.data, photo.len, ts, weight); displayShowProgress("网络异常", "图片已缓存，将自动补传");
+    cacheSave(photo.data, photo.len, ts, weight); displayShowProgress("NETWORK ERROR", "Photo cached, will retry");
     g_holdUntil = millis() + 4000; g_state = State::Hold;
   } else {
-    displayShowError("上传被拒: " + msg); g_holdUntil = millis() + 5000; g_state = State::ErrHold;
+    displayShowError("Upload rejected: " + msg); g_holdUntil = millis() + 5000; g_state = State::ErrHold;
   }
 }
 
@@ -532,7 +532,7 @@ static void retryCache() {
   String aid; int code; String msg;
   UploadResult r = uploadPhoto(buf, blen, useTs, weight, aid, code, msg);
   free(buf);
-  if (r == UP_OK) { cacheRemove(path); LOG("[MAIN] cached upload ok %s\n", path.c_str()); if (g_state == State::Idle) displayShowProgress("补传成功", "已上传历史图片"); }
+  if (r == UP_OK) { cacheRemove(path); LOG("[MAIN] cached upload ok %s\n", path.c_str()); if (g_state == State::Idle) displayShowProgress("RETRY OK", "History uploaded"); }
   else if (r == UP_BUS_ERR) { cacheRemove(path); LOG("[MAIN] cached upload rejected, dropped %s\n", path.c_str()); }
 }
 
@@ -540,11 +540,11 @@ void setup() {
   Serial.begin(SERIAL_BAUD); delay(200);
   Serial.println("\n==== Litter Monitor (Wokwi sim) boot ====");
   displayInit(); displayShowScreen(Screen::Boot);
-  displayShowProgress("初始化", "启动缓存..."); cacheInit();
-  displayShowProgress("初始化", "校准称重..."); scaleInit();
-  displayShowProgress("初始化", "连接 WiFi..."); wifiConnect();
-  displayShowProgress("初始化", "初始化摄像头..."); cameraInit();
-  displayShowProgress("初始化", "同步 NTP 时间..."); ntpSync();
+  displayShowProgress("INITIALIZING", "Starting cache..."); cacheInit();
+  displayShowProgress("INITIALIZING", "Calibrating scale..."); scaleInit();
+  displayShowProgress("INITIALIZING", "Connecting WiFi..."); wifiConnect();
+  displayShowProgress("INITIALIZING", "Init camera..."); cameraInit();
+  displayShowProgress("INITIALIZING", "Syncing NTP..."); ntpSync();
   g_nextSample = millis(); g_nextRetry = millis() + 5000;
   g_state = State::Idle; displayShowScreen(Screen::Idle);
   Serial.println("[MAIN] ready, entering idle");
