@@ -111,7 +111,7 @@ export default function History() {
       </div>
 
       {/* 筛选 */}
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
           <div>
             <label className="mb-1 block text-xs text-slate-500">设备编号</label>
@@ -119,7 +119,7 @@ export default function History() {
               value={deviceId}
               onChange={(e) => setDeviceId(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-xl border border-orange-200 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
               placeholder="device_id"
             />
           </div>
@@ -128,7 +128,7 @@ export default function History() {
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-xl border border-orange-200 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
             >
               <option value="">全部</option>
               <option value="pending">排队中</option>
@@ -142,7 +142,7 @@ export default function History() {
             <select
               value={hasBlood}
               onChange={(e) => setHasBlood(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-xl border border-orange-200 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
             >
               <option value="">全部</option>
               <option value="true">带血</option>
@@ -155,7 +155,7 @@ export default function History() {
               type="datetime-local"
               value={startStr}
               onChange={(e) => setStartStr(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-xl border border-orange-200 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
             />
           </div>
           <div>
@@ -164,19 +164,19 @@ export default function History() {
               type="datetime-local"
               value={endStr}
               onChange={(e) => setEndStr(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+              className="w-full rounded-xl border border-orange-200 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
             />
           </div>
           <div className="flex items-end gap-2">
             <button
               onClick={applyFilters}
-              className="inline-flex items-center gap-1 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+              className="inline-flex items-center gap-1 rounded-xl bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
             >
               <Search className="h-3.5 w-3.5" /> 查询
             </button>
             <button
               onClick={resetFilters}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
+              className="rounded-xl border border-orange-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-orange-50/50"
             >
               重置
             </button>
@@ -185,7 +185,7 @@ export default function History() {
       </div>
 
       {/* 表格 */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm shadow-orange-100/40">
         {loading ? (
           <Loading />
         ) : error ? (
@@ -195,7 +195,7 @@ export default function History() {
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
+              <thead className="bg-orange-50/40 text-xs text-slate-500">
                 <tr>
                   <th className="px-4 py-3 text-left font-medium">采集时间</th>
                   <th className="px-4 py-3 text-left font-medium">设备</th>
@@ -208,11 +208,11 @@ export default function History() {
                   <th className="px-4 py-3 text-left font-medium">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-orange-100/60">
                 {items.map((r) => (
                   <tr
                     key={r.analysis_id}
-                    className="cursor-pointer hover:bg-slate-50"
+                    className="cursor-pointer hover:bg-orange-50/50"
                     onClick={() => openDetail(r.analysis_id)}
                   >
                     <td className="whitespace-nowrap px-4 py-3 text-slate-700">
@@ -253,7 +253,7 @@ export default function History() {
 
         {/* 分页 */}
         {!loading && !error && items.length > 0 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-600">
+          <div className="flex items-center justify-between border-t border-orange-100/70 px-4 py-3 text-sm text-slate-600">
             <span>
               共 {total} 条 · 第 {page} / {totalPages} 页
             </span>
@@ -261,14 +261,14 @@ export default function History() {
               <button
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center rounded-md border border-slate-300 px-2.5 py-1 text-xs disabled:opacity-40 hover:bg-slate-50"
+                className="inline-flex items-center rounded-xl border border-orange-200 px-2.5 py-1 text-xs disabled:opacity-40 hover:bg-orange-50/50"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center rounded-md border border-slate-300 px-2.5 py-1 text-xs disabled:opacity-40 hover:bg-slate-50"
+                className="inline-flex items-center rounded-xl border border-orange-200 px-2.5 py-1 text-xs disabled:opacity-40 hover:bg-orange-50/50"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -284,12 +284,12 @@ export default function History() {
             className="absolute inset-0 bg-black/30"
             onClick={closeDetail}
           />
-          <div className="relative h-full w-full max-w-xl overflow-y-auto bg-white p-5 shadow-xl">
+          <div className="relative h-full w-full max-w-xl overflow-y-auto rounded-l-2xl bg-white p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-800">分析详情</h2>
               <button
                 onClick={closeDetail}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="rounded p-1 text-slate-400 hover:bg-orange-50 hover:text-slate-600"
               >
                 <X className="h-5 w-5" />
               </button>

@@ -3,7 +3,7 @@ import { scoreBadgeClass, formatScore } from '../utils/format'
 
 const STATUS_MAP: Record<AnalysisStatus, { label: string; cls: string }> = {
   pending: { label: '排队中', cls: 'bg-slate-100 text-slate-600' },
-  processing: { label: '分析中', cls: 'bg-blue-100 text-blue-700' },
+  processing: { label: '分析中', cls: 'bg-orange-100 text-orange-700' },
   completed: { label: '已完成', cls: 'bg-emerald-100 text-emerald-700' },
   failed: { label: '失败', cls: 'bg-red-100 text-red-700' },
 }
@@ -23,7 +23,7 @@ export function StatusBadge({ status }: { status: AnalysisStatus }) {
 }
 
 const LEVEL_MAP: Record<AlertLevel, { label: string; cls: string }> = {
-  info: { label: '提示', cls: 'bg-slate-100 text-slate-600' },
+  info: { label: '提示', cls: 'bg-orange-100/70 text-orange-700' },
   warning: { label: '警告', cls: 'bg-amber-100 text-amber-700' },
   critical: { label: '严重', cls: 'bg-red-100 text-red-700' },
 }
@@ -60,7 +60,7 @@ export function BoolBadge({
   if (value) {
     return (
       <span
-        className={`inline-flex rounded px-1.5 py-0.5 text-xs font-medium ${
+        className={`inline-flex rounded-lg px-1.5 py-0.5 text-xs font-medium ${
           danger ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
         }`}
       >
@@ -74,7 +74,7 @@ export function BoolBadge({
 export function ScoreBadge({ score }: { score: number | null }) {
   return (
     <span
-      className={`inline-flex min-w-[2.5rem] justify-center rounded-md px-2 py-0.5 text-sm font-semibold ${scoreBadgeClass(
+      className={`inline-flex min-w-[2.5rem] justify-center rounded-xl px-2 py-0.5 text-sm font-semibold ${scoreBadgeClass(
         score,
       )}`}
     >

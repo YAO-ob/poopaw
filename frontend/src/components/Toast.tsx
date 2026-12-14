@@ -59,7 +59,7 @@ const ICONS: Record<ToastType, typeof Info> = {
 const STYLES: Record<ToastType, string> = {
   success: 'border-green-200 bg-green-50 text-green-800',
   error: 'border-red-200 bg-red-50 text-red-800',
-  info: 'border-blue-200 bg-blue-50 text-blue-800',
+  info: 'border-orange-200 bg-orange-50 text-orange-800',
   warning: 'border-amber-200 bg-amber-50 text-amber-800',
 }
 
@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm shadow-md ${STYLES[t.type]}`}
+              className={`pointer-events-auto flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm shadow-md ${STYLES[t.type]}`}
               role="alert"
             >
               <Icon className="mt-0.5 h-4 w-4 shrink-0" />

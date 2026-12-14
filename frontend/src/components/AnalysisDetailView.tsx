@@ -13,7 +13,7 @@ export default function AnalysisDetailView({ detail }: { detail: AnalysisDetail 
   return (
     <div className="space-y-4">
       {/* 顶部：状态 + 健康分 + 建议 */}
-      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
         <div className="flex items-center gap-3">
           <span className="text-xs text-slate-400">状态</span>
           <StatusBadge status={detail.status} />
@@ -34,7 +34,7 @@ export default function AnalysisDetailView({ detail }: { detail: AnalysisDetail 
 
       {/* 失败原因 */}
       {detail.status === 'failed' && detail.error_message && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <p className="font-semibold">分析失败原因</p>
           <p className="mt-1 break-all">{detail.error_message}</p>
         </div>
@@ -42,14 +42,14 @@ export default function AnalysisDetailView({ detail }: { detail: AnalysisDetail 
 
       {/* 建议 */}
       {detail.status === 'completed' && detail.advice && (
-        <div className="rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">
+        <div className="rounded-2xl border border-orange-100 bg-orange-50 p-4 text-sm text-orange-900">
           <p className="font-semibold">健康建议</p>
           <p className="mt-1 whitespace-pre-wrap">{detail.advice}</p>
         </div>
       )}
 
       {/* 指标网格 */}
-      <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200 bg-white p-4 text-sm md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40 text-sm md:grid-cols-3">
         <Field label="分析 ID" value={detail.analysis_id} mono />
         <Field label="设备编号" value={detail.device_id} mono />
         <Field label="采集时间" value={formatDateTime(detail.captured_at)} />
@@ -66,7 +66,7 @@ export default function AnalysisDetailView({ detail }: { detail: AnalysisDetail 
 
       {/* 原始特征（追溯用） */}
       {isTerminal && (
-        <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
           <p className="mb-2 text-xs font-medium text-slate-500">
             raw_features（AI 原始特征，供追溯 / 二次分析）
           </p>

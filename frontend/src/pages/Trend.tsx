@@ -69,14 +69,14 @@ export default function Trend() {
       </div>
 
       {/* 查询条件 */}
-      <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
         <div>
           <label className="mb-1 block text-xs text-slate-500">设备编号</label>
           <input
             value={deviceId}
             onChange={(e) => setDeviceId(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && fetchTrend(deviceId, days)}
-            className="w-48 rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+            className="w-48 rounded-xl border border-orange-200 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
             placeholder="device_id"
           />
         </div>
@@ -85,7 +85,7 @@ export default function Trend() {
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
+            className="rounded-xl border border-orange-200 px-3 py-1.5 text-sm focus:border-brand-500 focus:outline-none"
           >
             <option value={7}>近 7 天</option>
             <option value={14}>近 14 天</option>
@@ -95,7 +95,7 @@ export default function Trend() {
         <button
           onClick={() => fetchTrend(deviceId, days)}
           disabled={loading}
-          className="rounded-md bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+          className="rounded-xl bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
         >
           查询
         </button>
@@ -140,7 +140,7 @@ export default function Trend() {
           </div>
 
           {/* 折线图：平均健康分 */}
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
             <div className="mb-3 flex items-center gap-2">
               <Activity className="h-4 w-4 text-brand-600" />
               <h2 className="text-sm font-semibold text-slate-700">平均健康分趋势</h2>
@@ -149,19 +149,19 @@ export default function Trend() {
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={points} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#64748b' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#fbe3cd" />
+                    <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#a89584' }} />
                     <YAxis
                       domain={[0, 100]}
-                      tick={{ fontSize: 12, fill: '#64748b' }}
-                      label={{ value: '健康分', angle: -90, position: 'insideLeft', fontSize: 12, fill: '#64748b' }}
+                      tick={{ fontSize: 12, fill: '#a89584' }}
+                      label={{ value: '健康分', angle: -90, position: 'insideLeft', fontSize: 12, fill: '#a89584' }}
                     />
                     <Tooltip content={<ScoreTooltip />} />
                     <Line
                       type="monotone"
                       dataKey="avg_score"
                       name="平均健康分"
-                      stroke="#2563eb"
+                      stroke="#f97316"
                       strokeWidth={2}
                       dot={{ r: 3 }}
                       connectNulls
@@ -175,23 +175,23 @@ export default function Trend() {
           </div>
 
           {/* 柱状图：排便次数 + 带血次数 */}
-          <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
             <h2 className="mb-3 text-sm font-semibold text-slate-700">
               每日排便次数 / 带血次数
             </h2>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={points} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#64748b' }} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#fbe3cd" />
+                  <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#a89584' }} />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 12, fill: '#64748b' }}
-                    label={{ value: '次数', angle: -90, position: 'insideLeft', fontSize: 12, fill: '#64748b' }}
+                    tick={{ fontSize: 12, fill: '#a89584' }}
+                    label={{ value: '次数', angle: -90, position: 'insideLeft', fontSize: 12, fill: '#a89584' }}
                   />
                   <Tooltip content={<CountTooltip />} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="count" name="排便次数" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="count" name="排便次数" fill="#fb923c" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="has_blood_count" name="带血次数" fill="#ef4444" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -217,7 +217,7 @@ function SummaryCard({
   icon?: React.ReactNode
 }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
+    <div className="rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40">
       <div className="flex items-center justify-between">
         <p className="text-xs text-slate-500">{label}</p>
         {icon}
@@ -232,7 +232,7 @@ function ScoreTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null
   const p = payload[0].payload
   return (
-    <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow">
+    <div className="rounded-xl border border-orange-100 bg-white px-3 py-2 text-xs shadow">
       <p className="font-medium text-slate-700">{label}</p>
       <p className="text-slate-600">
         平均健康分：<span className="font-semibold text-brand-600">{p.avg_score ?? '-'}</span>
@@ -246,7 +246,7 @@ function CountTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null
   const p = payload[0].payload
   return (
-    <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow">
+    <div className="rounded-xl border border-orange-100 bg-white px-3 py-2 text-xs shadow">
       <p className="font-medium text-slate-700">{label}</p>
       <p className="text-slate-600">排便次数：{p.count}</p>
       <p className="text-red-600">带血次数：{p.has_blood_count}</p>
