@@ -4,8 +4,9 @@
 架构：VLM 主判，规则仅作降级兜底。
 交叉验证：VLM 可用时 color / shape / has_blood / has_mucus / foreign_objects
   优先用 VLM（返回了且类型合法），VLM 缺失或非法才回退规则；
-  health_score 冲突时按 0.4 规则 + 0.6 VLM 融合。所有字段分歧都记入
-  consistency.conflicts 供追溯诊断（CV 误报 vs VLM 的分歧可见）。
+  health_score 先按「VLM 修正后的最终字段」重算规则分（与展示字段同源、自洽），
+  有字段分歧时再按 0.4 规则 + 0.6 VLM 融合，无分歧直接用 VLM 分。
+  所有字段分歧都记入 consistency.conflicts 供追溯诊断（CV 误报 vs VLM 的分歧可见）。
 """
 from __future__ import annotations
 
@@ -19,6 +20,32 @@ _COLOR_PENALTY = {
     "yellow": 18, "green": 10, "white": 22, "gray": 8,
 }
 _SHAPE_PENALTY = {"normal": 0, "soft": 15, "liquid": 30, "hard": 12}
+
+
+def _compute_score(
+    color: str, shape: str, has_blood: bool, has_mucus: bool,
+    texture: dict, area_ratio: float,
+) -> int:
+    """基于 color/shape/has_blood/has_mucus + 纹理/占比算规则健康分（纯函数）。
+
+    相同输入恒定输出。cross_validate 会用「VLM 修正后的最终字段」重新调用本函数，
+    让规则分与最终展示字段同源——避免 CV 误报（如 has_mucus）已被 VLM 推翻，
+    却仍隐含在 0.4×规则分 里扣分，导致分数与展示字段不自洽。
+    """
+    score = 92
+    score -= _COLOR_PENALTY.get(color, 5)
+    score -= _SHAPE_PENALTY.get(shape, 5)
+    if has_blood:
+        score -= 30
+    if has_mucus:
+        score -= 12
+    if shape == "normal":
+        gv = (texture or {}).get("gray_var", 0) or 0
+        if gv > 4000:
+            score -= 3
+    if (area_ratio or 0) < 0.005:
+        score -= 2
+    return max(0, min(100, int(round(score))))
 
 
 def derive_rule(features: Dict[str, Any]) -> Dict[str, Any]:
@@ -35,26 +62,13 @@ def derive_rule(features: Dict[str, Any]) -> Dict[str, Any]:
     color = color if color in _COLOR_SET else "brown"
     shape = shape if shape in _SHAPE_SET else "normal"
 
-    score = 92
-    score -= _COLOR_PENALTY.get(color, 5)
-    score -= _SHAPE_PENALTY.get(shape, 5)
-    if has_blood:
-        score -= 30
-    if has_mucus:
-        score -= 12
-
     # 轻微纹理 / 占比修正（让分数不是只有几档）
     tex = features.get("texture", {}) or {}
-    if shape == "normal":
-        gv = tex.get("gray_var", 0) or 0
-        if gv > 4000:
-            score -= 3
     area_ratio = shape_feat.get("area_ratio", 0) or 0
-    if area_ratio < 0.005:
-        score -= 2  # 主体过小，置信略降
+    score = _compute_score(color, shape, has_blood, has_mucus, tex, area_ratio)
 
     return {
-        "health_score": max(0, min(100, int(round(score)))),
+        "health_score": score,
         "color": color,
         "shape": shape,
         "has_blood": has_blood,
@@ -67,13 +81,16 @@ def _field_equal(a: Any, b: Any) -> bool:
 
 
 def cross_validate(
-    rule: Dict[str, Any], vlm: Optional[Dict[str, Any]]
+    rule: Dict[str, Any],
+    vlm: Optional[Dict[str, Any]],
+    features: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     """VLM 主判，规则兜底。返回 (final, consistency)。
 
     - VLM 不可用 → 完全回退规则。
     - VLM 可用：color/shape/has_blood/has_mucus 优先用 VLM（类型合法才采纳，
-      否则回退规则）；health_score 冲突时 0.4 规则 + 0.6 VLM 融合。
+      否则回退规则）；health_score 先按最终字段重算规则分（features 非 None 时），
+      有分歧再 0.4 规则 + 0.6 VLM 融合，无分歧用 VLM 分；features 为 None 时回退 rule 原分。
     - 所有字段分歧都记入 consistency.conflicts，供追溯 CV 与 VLM 的分歧。
     """
     if vlm is None:
@@ -112,18 +129,28 @@ def cross_validate(
     v_fo = vlm.get("foreign_objects")
     final["foreign_objects"] = v_fo if isinstance(v_fo, dict) else None
 
-    # health_score：无冲突用 VLM；有冲突按 0.4 规则 + 0.6 VLM 融合
+    # health_score：用「VLM 修正后的最终字段」重算规则分（与展示字段同源、自洽），
+    #   再与 VLM 分融合。features 为 None（降级/直调测试）时回退用 rule 原分数。
     r_score = int(rule["health_score"])
+    if features is not None:
+        tex = features.get("texture", {}) or {}
+        ar = (features.get("shape", {}) or {}).get("area_ratio", 0) or 0
+        r_score = _compute_score(
+            final["color"], final["shape"],
+            final["has_blood"], final["has_mucus"], tex, ar,
+        )
     v_score = vlm.get("health_score")
     v_score_ok = isinstance(v_score, (int, float))
-    if conflicts and v_score_ok:
-        final["health_score"] = max(
-            0, min(100, int(round(0.4 * r_score + 0.6 * float(v_score))))
-        )
-        source = "blend"
-    elif v_score_ok:
-        final["health_score"] = max(0, min(100, int(v_score)))
-        source = "vlm"
+    if v_score_ok:
+        # 有分歧才融合（保留规则锚定）；无分歧直接用 VLM 分
+        if conflicts:
+            final["health_score"] = max(
+                0, min(100, int(round(0.4 * r_score + 0.6 * float(v_score))))
+            )
+            source = "blend"
+        else:
+            final["health_score"] = max(0, min(100, int(v_score)))
+            source = "vlm"
     else:
         final["health_score"] = r_score
         source = "rule"

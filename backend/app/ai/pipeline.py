@@ -105,8 +105,8 @@ def run(image_path: str) -> Dict[str, Any]:
     pipeline_meta["vlm"] = vlm_meta
     pipeline_meta["vlm_feat_keys"] = sorted(feat_for_vlm.keys())
 
-    # 7. 交叉验证 → 最终结论
-    final, consistency = rules.cross_validate(rule, vlm_res)
+    # 7. 交叉验证 → 最终结论（传入原始 feat，让规则分按 VLM 修正后的最终字段重算）
+    final, consistency = rules.cross_validate(rule, vlm_res, feat)
     pipeline_meta["consistency"] = consistency
 
     # 8. advice

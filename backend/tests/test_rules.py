@@ -121,3 +121,58 @@ def test_compose_advice_normal():
     final = {"has_blood": False, "has_mucus": False, "color": "brown", "shape": "normal"}
     advice = rules.compose_advice(final, {}, [], None)
     assert "良好" in advice
+
+
+# ---------- 关键自测：derive_rule 抽 _compute_score 后行为不变 ----------
+def _feat_mucus_false_positive():
+    return {
+        "color": {"label": "brown"},
+        "shape": {"label": "normal", "area_ratio": 0.1},
+        "texture": {"gray_var": 1000},
+        "mucus": {"detected": True},
+        "blood": {"detected": False},
+    }
+
+
+def test_derive_rule_behavior_unchanged_after_refactor():
+    features = _feat_mucus_false_positive()
+    rule = rules.derive_rule(features)
+    # 抽函数后 derive_rule 必须与直接调 _compute_score（同一组最终字段）完全一致
+    assert rule["health_score"] == rules._compute_score(
+        rule["color"], rule["shape"], rule["has_blood"], rule["has_mucus"],
+        features.get("texture", {}), (features.get("shape", {}) or {}).get("area_ratio", 0),
+    )
+    # 已知值锁定：brown + normal + 无血 + 有黏液（扣 12）→ 92 - 12 = 80
+    assert rule["health_score"] == 80
+    assert rule["has_mucus"] is True
+
+
+# ---------- 新逻辑：规则分按 VLM 修正后的最终字段重算（与展示字段同源自洽）----------
+def test_cross_validate_score_recomputed_from_final_fields():
+    """CV 误报 has_mucus=True（扣 12 分），VLM 推翻为 False → 自洽规则分不再扣黏液分，融合分更高。"""
+    features = _feat_mucus_false_positive()
+    rule = rules.derive_rule(features)
+    assert rule["has_mucus"] is True
+    assert rule["health_score"] == 80  # 含黏液扣分：92 - 12
+
+    vlm = _vlm(has_mucus=False, health_score=88)
+    final, cons = rules.cross_validate(rule, vlm, features)
+    assert final["has_mucus"] is False  # 展示字段：VLM 推翻 CV 误报
+    assert any(c["field"] == "has_mucus" for c in cons["conflicts"])
+    # 自洽规则分按最终字段（has_mucus=False）重算 = 92；融合 0.4*92 + 0.6*88 = 89.6 → 90
+    assert final["health_score"] == 90
+    assert cons["final_source"] == "blend"
+
+    # 对比：features=None 时回退用 rule 原分（仍含黏液扣分）→ 融合分更低
+    final_old, _ = rules.cross_validate(rule, vlm)  # features 默认 None
+    assert final_old["health_score"] == 85  # 0.4*80 + 0.6*88 = 84.8 → 85
+    assert final["health_score"] > final_old["health_score"]  # 自洽分更高
+
+
+# ---------- features=None 回退用 rule 原分数（不崩，行为与改前一致）----------
+def test_cross_validate_features_none_falls_back_to_rule_score():
+    rule = _rule(has_mucus=True, health_score=60)
+    vlm = _vlm(has_mucus=False, health_score=88)
+    final, _ = rules.cross_validate(rule, vlm)  # 不传 features
+    # 回退 rule 原分 60：0.4*60 + 0.6*88 = 76.8 → 77
+    assert final["health_score"] == 77
