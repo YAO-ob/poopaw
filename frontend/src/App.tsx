@@ -8,6 +8,7 @@ import Alerts from './pages/Alerts'
 import AIChat from './pages/AIChat'
 import Diary from './pages/Diary'
 import Cats from './pages/Cats'
+import Settings from './pages/Settings'
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="/chat" element={<AIChat />} />
         <Route path="/diary" element={<Diary />} />
         <Route path="/cats" element={<Cats />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

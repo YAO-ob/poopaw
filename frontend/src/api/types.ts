@@ -256,3 +256,27 @@ export interface CatCreate {
 }
 
 export type CatUpdate = Partial<CatCreate>
+
+// ---------- 10. /api/settings/vlm —— VLM 运行时配置（字段严格对齐 API.md 第 10 节） ----------
+export interface VlmSettings {
+  configured: boolean
+  source: 'runtime' | 'env' | 'none'
+  api_base: string
+  model: string
+  /** 脱敏串，如 sk-***abcd；未配置为 null。前端绝不要尝试还原明文 */
+  api_key_masked: string | null
+}
+
+export interface VlmTestResult {
+  ok: boolean
+  model: string
+  latency_ms: number
+  error: string | null
+}
+
+/** 保存 / 测试入参：只传需要更新的字段；api_key 留空表示不改动（清除语义由后端另行处理） */
+export interface VlmSettingsUpdate {
+  api_base?: string
+  api_key?: string
+  model?: string
+}

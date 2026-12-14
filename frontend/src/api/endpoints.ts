@@ -17,6 +17,9 @@ import type {
   CatCreate,
   CatOut,
   CatUpdate,
+  VlmSettings,
+  VlmSettingsUpdate,
+  VlmTestResult,
   DiaryCreate,
   DiaryItem,
   DiaryListQuery,
@@ -250,4 +253,21 @@ export async function uploadCatAvatar(file: File): Promise<{ avatar_url: string 
 /** 8.8 GET /api/cats/by-device/{device_id} —— 按设备查档案（无档案返回 null，HTTP 仍 200，非错误） */
 export function getCatByDevice(device_id: string): Promise<CatOut | null> {
   return get<CatOut | null>(`/cats/by-device/${encodeURIComponent(device_id)}`)
+}
+
+/** 10. VLM 运行时配置 /api/settings/vlm —— 字段严格对齐 API.md 第 10 节 */
+
+/** 10.2 GET /api/settings/vlm —— 查询当前配置（api_key 仅返回脱敏串，无明文） */
+export function getVlmSettings(): Promise<VlmSettings> {
+  return get<VlmSettings>('/settings/vlm')
+}
+
+/** 10.3 POST /api/settings/vlm —— 保存运行时配置，保存后立即生效 */
+export function saveVlmSettings(body: VlmSettingsUpdate): Promise<VlmSettings> {
+  return post<VlmSettings>('/settings/vlm', body)
+}
+
+/** 10.4 POST /api/settings/vlm/test —— 测试连通性（不保存），body 可传当前表单值 */
+export function testVlmSettings(body?: VlmSettingsUpdate): Promise<VlmTestResult> {
+  return post<VlmTestResult>('/settings/vlm/test', body ?? {})
 }

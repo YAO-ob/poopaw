@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Activity, History, TrendingUp, Bell, PawPrint, Sparkles, NotebookPen, LayoutDashboard, Cat as CatIcon } from 'lucide-react'
+import { Activity, History, TrendingUp, Bell, PawPrint, Sparkles, NotebookPen, LayoutDashboard, Cat as CatIcon, Settings } from 'lucide-react'
 import CatSwitcher from './CatSwitcher'
 
 const NAV = [
@@ -11,6 +11,7 @@ const NAV = [
   { to: '/chat', label: 'AI 助手', icon: Sparkles, end: false },
   { to: '/diary', label: '养猫日记', icon: NotebookPen, end: false },
   { to: '/cats', label: '猫咪档案', icon: CatIcon, end: false },
+  { to: '/settings', label: '系统设置', icon: Settings, end: false },
 ]
 
 export default function Layout() {
@@ -50,7 +51,7 @@ export default function Layout() {
           })}
         </nav>
         <div className="border-t border-orange-100/70 px-5 py-3 text-[11px] text-slate-400">
-          接口契约：backend/API.md v1.2
+          接口契约：backend/API.md v1.3
         </div>
       </aside>
 
