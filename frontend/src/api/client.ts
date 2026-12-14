@@ -97,3 +97,13 @@ export async function get<T>(url: string, params?: Record<string, unknown>): Pro
 export async function post<T>(url: string, body?: unknown): Promise<T> {
   return (await http.post(url, body)) as unknown as T
 }
+
+/** 类型安全的 PUT：直接返回解包后的 data */
+export async function put<T>(url: string, body?: unknown): Promise<T> {
+  return (await http.put(url, body)) as unknown as T
+}
+
+/** 类型安全的 DELETE：直接返回解包后的 data */
+export async function del<T>(url: string): Promise<T> {
+  return (await http.delete(url)) as unknown as T
+}

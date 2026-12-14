@@ -1,11 +1,16 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Activity, History, TrendingUp, Bell, PawPrint } from 'lucide-react'
+import { Activity, History, TrendingUp, Bell, PawPrint, Sparkles, NotebookPen, LayoutDashboard, Cat as CatIcon } from 'lucide-react'
+import CatSwitcher from './CatSwitcher'
 
 const NAV = [
-  { to: '/', label: '实时分析', icon: Activity, end: true },
+  { to: '/', label: '总览', icon: LayoutDashboard, end: true },
+  { to: '/realtime', label: '实时分析', icon: Activity, end: false },
   { to: '/history', label: '历史记录', icon: History, end: false },
   { to: '/trend', label: '健康趋势', icon: TrendingUp, end: false },
   { to: '/alerts', label: '告警中心', icon: Bell, end: false },
+  { to: '/chat', label: 'AI 助手', icon: Sparkles, end: false },
+  { to: '/diary', label: '养猫日记', icon: NotebookPen, end: false },
+  { to: '/cats', label: '猫咪档案', icon: CatIcon, end: false },
 ]
 
 export default function Layout() {
@@ -45,7 +50,7 @@ export default function Layout() {
           })}
         </nav>
         <div className="border-t border-orange-100/70 px-5 py-3 text-[11px] text-slate-400">
-          接口契约：backend/API.md v1.0
+          接口契约：backend/API.md v1.2
         </div>
       </aside>
 
@@ -82,6 +87,10 @@ export default function Layout() {
       {/* 主内容 */}
       <main className="flex-1 px-4 py-6 md:px-8 md:py-8 md:pt-8 pt-28">
         <div className="mx-auto max-w-6xl">
+          {/* 顶部：猫咪切换器（全局，切换后各页 device_id 自动联动） */}
+          <div className="mb-5 flex justify-end">
+            <CatSwitcher />
+          </div>
           <Outlet />
         </div>
       </main>

@@ -141,3 +141,118 @@ export interface AlertConfirmResult {
   is_confirmed: boolean
   confirmed_at: string
 }
+
+// ---------- 6. POST /api/chat —— AI 健康助手对话 ----------
+export type ChatRole = 'user' | 'assistant'
+
+/** 多轮历史元素 */
+export interface ChatHistoryItem {
+  role: ChatRole
+  content: string
+}
+
+/** 知识库引用来源 */
+export interface ChatSource {
+  id: string
+  title: string
+  score: number
+}
+
+/** 回答模式：llm=走大模型；degraded=降级为规则回答（不是错误） */
+export type ChatMode = 'llm' | 'degraded'
+
+/** 非流式响应 data */
+export interface ChatReplyData {
+  reply: string
+  sources: ChatSource[]
+  mode: ChatMode
+  reason: string | null
+  latency_ms: number
+}
+
+/** 流式 SSE 事件（data: <json> 帧的 type 分支） */
+export type ChatStreamEvent =
+  | { type: 'start'; sources: ChatSource[]; mode: ChatMode; reason: string | null }
+  | { type: 'delta'; text: string }
+  | { type: 'done'; reply: string; mode: ChatMode; reason: string | null; latency_ms?: number }
+  | { type: 'error'; reason: string }
+
+/** chat 请求体（stream 由调用方决定） */
+export interface ChatRequest {
+  question: string
+  device_id?: string
+  history?: ChatHistoryItem[]
+}
+
+// ---------- 7. /api/diary —— 养猫日记 ----------
+export interface DiaryItem {
+  id: number
+  device_id: string | null
+  diary_date: string // YYYY-MM-DD
+  mood: string | null
+  content: string
+  health_score: number | null
+  note: string | null
+  image_url: string | null // 如 /uploads/diary/xxx.png
+  created_at: string
+  updated_at: string
+}
+
+export interface DiaryListResponse {
+  items: DiaryItem[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface DiaryCreate {
+  content: string
+  diary_date?: string
+  device_id?: string
+  mood?: string
+  health_score?: number
+  note?: string
+  image_url?: string
+}
+
+export type DiaryUpdate = Partial<DiaryCreate>
+
+export interface DiaryListQuery {
+  device_id?: string
+  start_date?: string
+  end_date?: string
+  page?: number
+  page_size?: number
+}
+
+// ---------- 8. /api/cats —— 猫咪档案 ----------
+export interface CatOut {
+  cat_id: string
+  cat_name: string
+  device_id: string | null
+  age_months: number | null
+  gender: string | null // male / female / unknown
+  breed: string | null
+  baseline_color: string | null
+  baseline_shape: string | null
+  baseline_weight_g: number | null
+  notes: string | null
+  avatar_url: string | null // 如 /uploads/cats/xxx.png；空则前端用默认头像
+  created_at: string
+  updated_at: string
+}
+
+export interface CatCreate {
+  cat_name: string
+  device_id?: string
+  age_months?: number
+  gender?: string
+  breed?: string
+  baseline_color?: string
+  baseline_shape?: string
+  baseline_weight_g?: number
+  notes?: string
+  avatar_url?: string
+}
+
+export type CatUpdate = Partial<CatCreate>

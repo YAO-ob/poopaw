@@ -7,6 +7,7 @@ import { toast } from '../components/Toast'
 import { Loading, Empty, ErrorBox } from '../components/State'
 import { LevelBadge } from '../components/Badges'
 import { formatDateTime } from '../utils/format'
+import { useCatDeviceId } from '../store/CatContext'
 
 const PAGE_SIZE = 10
 
@@ -24,7 +25,7 @@ function typeLabel(t: string): string {
 }
 
 export default function Alerts() {
-  const [deviceId, setDeviceId] = useState('')
+  const [deviceId, setDeviceId] = useCatDeviceId()
   const [level, setLevel] = useState('')
   const [confirmed, setConfirmed] = useState('') // '' | 'true' | 'false'
   const [page, setPage] = useState(1)

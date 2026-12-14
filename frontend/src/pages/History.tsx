@@ -8,6 +8,7 @@ import { Loading, Empty, ErrorBox } from '../components/State'
 import { BoolBadge, ScoreBadge, StatusBadge } from '../components/Badges'
 import AnalysisDetailView from '../components/AnalysisDetailView'
 import { formatDateTime } from '../utils/format'
+import { useCatDeviceId } from '../store/CatContext'
 
 const PAGE_SIZE = 10
 
@@ -18,7 +19,7 @@ function toIso(value: string): string | undefined {
 }
 
 export default function History() {
-  const [deviceId, setDeviceId] = useState('')
+  const [deviceId, setDeviceId] = useCatDeviceId()
   const [status, setStatus] = useState('')
   const [hasBlood, setHasBlood] = useState('') // '' | 'true' | 'false'
   const [startStr, setStartStr] = useState('')

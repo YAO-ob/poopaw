@@ -6,11 +6,12 @@ import { ApiError } from '../api/client'
 import { toast } from '../components/Toast'
 import AnalysisDetailView from '../components/AnalysisDetailView'
 import { Loading } from '../components/State'
+import { useCatDeviceId } from '../store/CatContext'
 
 const POLL_INTERVAL_MS = 1500
 
 export default function RealtimeAnalysis() {
-  const [deviceId, setDeviceId] = useState('LITTER-001')
+  const [deviceId, setDeviceId] = useCatDeviceId()
   const [weight, setWeight] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [uploading, setUploading] = useState(false)
