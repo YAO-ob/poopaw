@@ -1,6 +1,6 @@
 # 宠物猫粪便健康监测系统 — 后端 API 契约
 
-> 版本：v1.2  ｜  基线日期：2026-12-14
+> 版本：v1.3  ｜  基线日期：2026-12-14
 > 本文件是硬件端、AI 分析模块、前端三方的**唯一接口事实源（single source of truth）**。
 > 字段名、类型、状态枚举一旦变更，必须同步修改本文件并通知所有调用方。
 
@@ -571,3 +571,54 @@ data: {"type":"done","reply":"先别太担心……","mode":"llm","reason":null}
 2. 删除/重命名字段：**破坏性变更**，必须升级大版本（如 `/api/v2/...`）并提前通知。
 3. 枚举新增取值：向后兼容（调用方需兜底未知值），但需在本文件登记。
 4. 任何契约变更以本文件最新版本为准，提交时同步更新顶部版本号与基线日期。
+
+---
+
+## 10. VLM 运行时配置（/api/settings/vlm）
+
+允许前端在页面上填写 VLM（多模态图像分析与纯文本对话共用同一套）的 API Key、Base URL、模型名，保存后**立即生效**，无需改 `.env`、无需重启后端。环境变量仍作为 fallback。
+
+配置优先级：**运行时配置**（`backend/vlm_runtime.json`，已加入 `.gitignore`，含密钥绝不入库）> **环境变量**（`VLM_API_KEY` / `VLM_API_BASE` / `VLM_MODEL`）> 内置默认值。
+
+### 10.1 配置视图对象（公开，不含明文 key）
+
+```jsonc
+{
+  "configured": true,                       // api_key 是否非空（runtime 或 env 任一）
+  "source": "runtime",                      // key 来源：runtime / env / none
+  "api_base": "https://api.openai.com/v1",
+  "model": "gpt-4o",
+  "api_key_masked": "sk-a***xyz"            // 已配置则脱敏；未配置为 null
+}
+```
+
+- `source`：运行时配置了 key → `"runtime"`；否则环境变量有 key → `"env"`；都没有 → `"none"`。
+- `api_key_masked`：key 长度 ≥ 8 时返回「前 4 位 + `***` + 后 4 位」；不足 8 位全打码（`*` × 长度）；未配置为 `null`。
+- 🔒 安全：本模块任何接口响应**绝不返回明文 `api_key`**。
+
+### 10.2 GET /api/settings/vlm — 查询当前配置（脱敏）
+
+- 响应 `data`：10.1 的配置视图。
+
+### 10.3 POST /api/settings/vlm — 保存运行时配置
+
+- 请求 body：`{ "api_base"?: str, "api_key"?: str, "model"?: str }`，均可选，**只传要改的字段**。
+- 字段语义：
+  - 字段**缺失或为 null** → 保留原值，不修改。
+  - 字段传**空串 `""`** → 清除该字段（回退到环境变量 / 默认值）。
+  - 字段传非空字符串 → 覆盖为该值。
+- 行为：读现有 `vlm_runtime.json` → 用传入字段按上述语义合并 → 写回文件。保存后**下次 `get_vlm_config()` 调用即生效**（分析管线与对话 agent 均自动走新配置，无需重启）。
+- 响应 `data`：保存后的 10.1 配置视图。
+
+### 10.4 POST /api/settings/vlm/test — 测试连通性（不保存）
+
+- 请求 body：同 10.3（字段可选）；未传的字段用「当前已保存配置 ∪ 环境变量」解析后的有效值。
+- 行为：用解析后的配置发一条最小 chat 请求（`messages=[{"role":"user","content":"hi"}]`，`max_tokens=5`）验证连通性与鉴权。**不写入任何配置，纯测试**。
+- 响应 `data`：`{ "ok": bool, "model": str, "latency_ms": int, "error": str | null }`。
+  - 无 key 时：`ok=false`，`error="no_api_key"`。
+  - 调用失败时：`ok=false`，`error` 为异常类型与信息（截断到 300 字符）。
+  - 成功时：`ok=true`，`error=null`，`latency_ms` 为本次请求耗时。
+- 该接口失败也返回 **HTTP 200**（结果体现在 `data.ok` / `data.error`），不是错误。
+
+### 错误码（配置）
+- `42200`：请求体校验失败。

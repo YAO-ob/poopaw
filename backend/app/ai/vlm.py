@@ -16,6 +16,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 _TIMEOUT = float(os.getenv("VLM_TIMEOUT", "20"))
@@ -23,8 +24,43 @@ _API_BASE = os.getenv("VLM_API_BASE", "https://api.openai.com/v1").strip()
 _API_KEY = os.getenv("VLM_API_KEY", "").strip()
 _MODEL = os.getenv("VLM_MODEL", "gpt-4o").strip()
 
+# 运行时配置文件：前端保存的 VLM 配置，优先级高于环境变量；缺字段时自动忽略
+_RUNTIME_CONFIG_PATH = Path(__file__).resolve().parents[2] / "vlm_runtime.json"
+
 _COLOR_SET = {"brown", "dark_brown", "black", "red", "yellow", "green", "white", "gray"}
 _SHAPE_SET = {"normal", "soft", "liquid", "hard"}
+
+
+def _load_runtime_config() -> Dict[str, Any]:
+    """读取前端保存的运行时 VLM 配置；文件缺失/损坏/非 dict 时返回 {}。"""
+    try:
+        with open(_RUNTIME_CONFIG_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_runtime_config(data: Dict[str, Any]) -> None:
+    """覆盖写运行时配置文件（只存允许的字段）。"""
+    payload = {
+        k: data[k]
+        for k in ("api_base", "api_key", "model")
+        if k in data and isinstance(data[k], str)
+    }
+    _RUNTIME_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(_RUNTIME_CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+
+
+def mask_key(s: Optional[str]) -> Optional[str]:
+    """API Key 脱敏：>=8 位返回前4+***+后4，不足 8 位全打码；空值返回 None。"""
+    if not s:
+        return None
+    if len(s) >= 8:
+        return f"{s[:4]}***{s[-4:]}"
+    return "*" * len(s)
+
 
 _PROMPT = """你是一个兽医辅助 AI，正在分析猫砂盆中猫粪便的照片。
 以下是计算机视觉提取的结构化特征（JSON）：
@@ -138,8 +174,12 @@ def _validate(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
-    meta: Dict[str, Any] = {"used": False, "model": _MODEL, "api_base": _API_BASE}
-    if not _API_KEY:
+    cfg = get_vlm_config()
+    api_key = cfg["api_key"]
+    api_base = cfg["base_url"]
+    model = cfg["model"]
+    meta: Dict[str, Any] = {"used": False, "model": model, "api_base": api_base}
+    if not api_key:
         meta["reason"] = "no_api_key"
         return None, meta
     encoded = _encode_image(image_path)
@@ -154,7 +194,7 @@ def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str,
         return None, meta
 
     try:
-        client = OpenAI(api_key=_API_KEY, base_url=_API_BASE or None, timeout=_TIMEOUT)
+        client = OpenAI(api_key=api_key, base_url=api_base or None, timeout=_TIMEOUT)
         features_text = json.dumps(features, ensure_ascii=False)[:4000]
         content = [
             {"type": "text", "text": _PROMPT.format(features_json=features_text)},
@@ -162,7 +202,7 @@ def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str,
         ]
         t0 = time.time()
         resp = client.chat.completions.create(
-            model=_MODEL,
+            model=model,
             messages=[{"role": "user", "content": content}],
             temperature=0.1,
             max_tokens=600,
@@ -188,10 +228,31 @@ def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str,
 
 
 def get_vlm_config() -> Dict[str, Any]:
-    """暴露 VLM 连接配置，供纯文本对话 agent 复用同一套密钥与模型。"""
+    """暴露 VLM 连接配置：运行时配置（前端保存）覆盖环境变量，环境变量作 fallback。
+
+    source: "runtime"（运行时配置了 key）| "env"（仅环境变量有 key）| "none"（都没有）。
+    每次调用都重读 vlm_runtime.json，因此前端保存后下次调用立即生效，无需重启。
+    """
+    runtime = _load_runtime_config()
+    rt_key = (runtime.get("api_key") or "").strip()
+    rt_base = (runtime.get("api_base") or "").strip()
+    rt_model = (runtime.get("model") or "").strip()
+
+    api_key = rt_key or _API_KEY
+    base_url = rt_base or _API_BASE
+    model = rt_model or _MODEL
+
+    if rt_key:
+        source = "runtime"
+    elif _API_KEY:
+        source = "env"
+    else:
+        source = "none"
+
     return {
-        "api_key": _API_KEY,
-        "base_url": _API_BASE,
-        "model": _MODEL,
+        "api_key": api_key,
+        "base_url": base_url,
+        "model": model,
         "timeout": _TIMEOUT,
+        "source": source,
     }
