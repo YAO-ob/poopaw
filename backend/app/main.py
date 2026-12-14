@@ -35,6 +35,8 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    # 允许任意局域网 IP 的前端（如 http://192.168.x.x:5173），IP 变了也不用改
+    allow_origin_regex=r"https?://[^/]+:5173",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
