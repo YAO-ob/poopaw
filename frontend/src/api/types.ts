@@ -35,6 +35,14 @@ export interface UploadParams {
   weight_g?: number
 }
 
+/** 异物识别结果：GET /api/analysis/{id} 与 GET /api/records 顶层字段。
+ *  老记录 / 降级分析时为 null；detected=false 时 items 通常为空数组。 */
+export interface ForeignObjects {
+  detected: boolean
+  items: string[]
+  confidence: number | null
+}
+
 // ---------- 2. GET /api/analysis/{id} ----------
 export interface AnalysisDetail {
   analysis_id: string
@@ -50,6 +58,7 @@ export interface AnalysisDetail {
   frequency: number | null
   advice: string | null
   raw_features: Record<string, unknown> | null
+  foreign_objects: ForeignObjects | null
   error_message: string | null
   created_at: string
 }
@@ -65,6 +74,7 @@ export interface RecordItem {
   has_mucus: boolean | null
   color: string | null
   shape: string | null
+  foreign_objects: ForeignObjects | null
 }
 
 export interface RecordsResponse {

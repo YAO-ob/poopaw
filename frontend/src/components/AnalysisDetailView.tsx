@@ -1,6 +1,7 @@
 import type { AnalysisDetail } from '../api/types'
 import { formatDateTime, formatScore, formatWeight, scoreColorClass } from '../utils/format'
 import { BoolBadge, StatusBadge } from './Badges'
+import ForeignObjectCard from './ForeignObjectCard'
 
 /** 分析结果详情展示：覆盖 API.md 中 GET /api/analysis/{id} 的全部字段。 */
 export default function AnalysisDetailView({ detail }: { detail: AnalysisDetail }) {
@@ -47,6 +48,9 @@ export default function AnalysisDetailView({ detail }: { detail: AnalysisDetail 
           <p className="mt-1 whitespace-pre-wrap">{detail.advice}</p>
         </div>
       )}
+
+      {/* 异物识别警示（detected===true 才展示，null / false 静默） */}
+      {detail.status === 'completed' && <ForeignObjectCard fo={detail.foreign_objects} />}
 
       {/* 指标网格 */}
       <div className="grid grid-cols-2 gap-3 rounded-2xl border border-orange-100 bg-white p-4 shadow-sm shadow-orange-100/40 text-sm md:grid-cols-3">
