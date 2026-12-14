@@ -30,6 +30,7 @@ class AnalysisResult:
     shape: str
     advice: str
     raw_features: Dict[str, Any] = field(default_factory=dict)
+    foreign_objects: Optional[Dict[str, Any]] = None
     # frequency 不在此计算：由 service 结合近 24h 历史记录统计
     frequency: Optional[float] = None
 

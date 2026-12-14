@@ -109,6 +109,7 @@ def run_analysis_background(session_factory: sessionmaker, analysis_id: str) -> 
         record.shape = result.shape
         record.advice = result.advice
         record.raw_features = result.raw_features
+        record.foreign_objects = result.foreign_objects
         record.frequency = _frequency_for(db, record.device_id, record.captured_at)
         record.status = "completed"
         db.flush()
@@ -193,6 +194,7 @@ def get_trend(db: Session, device_id: str, days: int) -> Dict[str, Any]:
             AnalysisRecord.health_score,
             AnalysisRecord.has_blood,
             AnalysisRecord.has_mucus,
+            AnalysisRecord.foreign_objects,
         )
         .filter(
             AnalysisRecord.device_id == device_id,
@@ -206,7 +208,8 @@ def get_trend(db: Session, device_id: str, days: int) -> Dict[str, Any]:
     for r in rows:
         local_date = as_shanghai(r.captured_at).strftime("%Y-%m-%d")
         b = by_date.setdefault(
-            local_date, {"count": 0, "scores": [], "blood": 0, "mucus": 0}
+            local_date,
+            {"count": 0, "scores": [], "blood": 0, "mucus": 0, "foreign_objects": 0},
         )
         b["count"] += 1
         if r.health_score is not None:
@@ -215,12 +218,18 @@ def get_trend(db: Session, device_id: str, days: int) -> Dict[str, Any]:
             b["blood"] += 1
         if r.has_mucus:
             b["mucus"] += 1
+        fo = r.foreign_objects
+        if isinstance(fo, dict) and fo.get("detected"):
+            b["foreign_objects"] += 1
 
     # 生成连续 days 个数据点（含今天），空白天补零，保证前端日期轴连续
     points: List[Dict[str, Any]] = []
     for i in range(days - 1, -1, -1):
         d_str = (now_local - timedelta(days=i)).strftime("%Y-%m-%d")
-        b = by_date.get(d_str, {"count": 0, "scores": [], "blood": 0, "mucus": 0})
+        b = by_date.get(
+            d_str,
+            {"count": 0, "scores": [], "blood": 0, "mucus": 0, "foreign_objects": 0},
+        )
         scores = b["scores"]
         avg_score = round(sum(scores) / len(scores), 2) if scores else None
         points.append(
@@ -230,6 +239,7 @@ def get_trend(db: Session, device_id: str, days: int) -> Dict[str, Any]:
                 "avg_score": avg_score,
                 "has_blood_count": b["blood"],
                 "has_mucus_count": b["mucus"],
+                "foreign_objects_count": b["foreign_objects"],
                 "frequency": float(b["count"]),
             }
         )

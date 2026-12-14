@@ -35,3 +35,4 @@ class AnalysisRecord(Base, TimestampMixin):
     frequency: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     advice: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     raw_features: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    foreign_objects: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)

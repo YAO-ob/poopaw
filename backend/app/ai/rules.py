@@ -1,9 +1,11 @@
 """规则引擎：从 OpenCV 特征派生结论 + 与 VLM 交叉验证 + 组合 advice。
 
 规则结果是降级链的兜底（VLM / RAG 不可用时仍给出合理、可解释的结论）。
-交叉验证：规则（有像素证据）与 VLM（高层语义）不一致时，
-  - 有像素证据的字段（color / has_blood / has_mucus）倾向规则；
-  - health_score 在冲突时按 0.6 规则 + 0.4 VLM 融合，并降低置信。
+架构：VLM 主判，规则仅作降级兜底。
+交叉验证：VLM 可用时 color / shape / has_blood / has_mucus / foreign_objects
+  优先用 VLM（返回了且类型合法），VLM 缺失或非法才回退规则；
+  health_score 冲突时按 0.4 规则 + 0.6 VLM 融合。所有字段分歧都记入
+  consistency.conflicts 供追溯诊断（CV 误报 vs VLM 的分歧可见）。
 """
 from __future__ import annotations
 
@@ -67,8 +69,16 @@ def _field_equal(a: Any, b: Any) -> bool:
 def cross_validate(
     rule: Dict[str, Any], vlm: Optional[Dict[str, Any]]
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """VLM 主判，规则兜底。返回 (final, consistency)。
+
+    - VLM 不可用 → 完全回退规则。
+    - VLM 可用：color/shape/has_blood/has_mucus 优先用 VLM（类型合法才采纳，
+      否则回退规则）；health_score 冲突时 0.4 规则 + 0.6 VLM 融合。
+    - 所有字段分歧都记入 consistency.conflicts，供追溯 CV 与 VLM 的分歧。
+    """
     if vlm is None:
         final = dict(rule)
+        final["foreign_objects"] = None
         consistency = {
             "vlm_used": False,
             "conflicts": [],
@@ -78,39 +88,45 @@ def cross_validate(
 
     conflicts: List[Dict[str, Any]] = []
     final: Dict[str, Any] = {}
-    evidence_fields = {"color", "has_blood", "has_mucus"}
 
-    for field in ["color", "shape", "has_blood", "has_mucus"]:
+    bool_fields = ("has_blood", "has_mucus")
+    str_fields = ("color", "shape")
+    for field in ("color", "shape", "has_blood", "has_mucus"):
         r_val = rule[field]
         v_val = vlm.get(field)
-        if v_val is None:
-            final[field] = r_val
-            continue
-        # 类型对齐校验
-        if field in ("has_blood", "has_mucus") and not isinstance(v_val, bool):
-            final[field] = r_val
-            continue
-        if field in ("color", "shape") and not isinstance(v_val, str):
+        valid = (field in bool_fields and isinstance(v_val, bool)) or (
+            field in str_fields and isinstance(v_val, str)
+        )
+        if not valid:
+            # VLM 缺失或类型非法 → 回退规则
             final[field] = r_val
             continue
         if _field_equal(r_val, v_val):
             final[field] = v_val
         else:
+            # 记录 CV(规则) 与 VLM 分歧，供追溯诊断
             conflicts.append({"field": field, "rule": r_val, "vlm": v_val})
-            # 有像素证据的字段倾向规则，否则用 VLM
-            final[field] = r_val if field in evidence_fields else v_val
+            final[field] = v_val  # VLM 主判
 
+    # 异物：VLM 有就用 VLM（规则无异物检测能力，恒回退 None）
+    v_fo = vlm.get("foreign_objects")
+    final["foreign_objects"] = v_fo if isinstance(v_fo, dict) else None
+
+    # health_score：无冲突用 VLM；有冲突按 0.4 规则 + 0.6 VLM 融合
     r_score = int(rule["health_score"])
     v_score = vlm.get("health_score")
-    if conflicts:
-        vv = int(v_score) if isinstance(v_score, (int, float)) else r_score
-        final["health_score"] = max(0, min(100, int(round(0.6 * r_score + 0.4 * vv))))
-        source = "blend"
-    else:
-        final["health_score"] = (
-            max(0, min(100, int(v_score))) if isinstance(v_score, (int, float)) else r_score
+    v_score_ok = isinstance(v_score, (int, float))
+    if conflicts and v_score_ok:
+        final["health_score"] = max(
+            0, min(100, int(round(0.4 * r_score + 0.6 * float(v_score))))
         )
+        source = "blend"
+    elif v_score_ok:
+        final["health_score"] = max(0, min(100, int(v_score)))
         source = "vlm"
+    else:
+        final["health_score"] = r_score
+        source = "rule"
 
     consistency = {
         "vlm_used": True,
@@ -149,6 +165,13 @@ def compose_advice(
         parts.append(f"粪便颜色异常（{final['color']}），建议观察并必要时就医。")
     elif final["has_mucus"]:
         parts.append("粪便带粘液，可能存在肠道炎症，建议观察。")
+
+    # 异物兜底：VLM 无 advice 时，若识别到异物则追加提示（VLM advice 已应包含异物说明）
+    fo = final.get("foreign_objects")
+    if isinstance(fo, dict) and fo.get("detected"):
+        items = fo.get("items") or []
+        names = "、".join(str(i) for i in items[:3]) if items else "异物"
+        parts.append(f"粪便中疑似混有{names}，请留意猫咪是否误食，持续请就医。")
 
     if not parts:
         parts.append("粪便状态良好，继续保持当前饮食与作息。")

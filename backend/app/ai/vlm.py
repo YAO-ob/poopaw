@@ -63,18 +63,31 @@ def mask_key(s: Optional[str]) -> Optional[str]:
 
 
 _PROMPT = """你是一个兽医辅助 AI，正在分析猫砂盆中猫粪便的照片。
-以下是计算机视觉提取的结构化特征（JSON）：
+
+以下是计算机视觉（CV）自动提取的客观数值特征（JSON）。注意：这些特征仅作参考，
+猫砂类型、光照、反光都会让 CV 数值产生误报，请你以自己看到的图像内容为准独立判断，
+不要盲从下方的 CV 数值。输入特征中不包含「是否带血 / 是否带粘液」的 CV 判定，请你完全依据图像自行判断：
 {features_json}
 
-请结合图片内容与这些特征，判断猫粪便健康状况。只输出一个 JSON 对象，
-不要输出 Markdown 代码块或任何解释文字，字段如下：
+猫砂类型参考（这些是猫砂，不是粘液 / 血液，不要误判）：
+- 豆腐砂：白色 / 浅黄色柱状或颗粒，吸水后易碎
+- 膨润土：灰色 / 棕色细砂，遇尿结团
+- 水晶砂：蓝色 / 透明硅胶颗粒，表面有反光
+- 混合砂：上述两种或以上混合
+- 纸砂：浅黄色 / 灰色纸粒
+
+请结合图片内容判断猫粪便健康状况，并识别粪便中是否混有异物（如塑料、线绳、毛发团、
+骨头、布条、虫体等，可能提示猫咪误食）。
+
+只输出一个 JSON 对象，不要输出 Markdown 代码块或任何解释文字，字段如下：
 - health_score: 整数，0-100，越高越健康
 - color: 字符串，取值 brown/dark_brown/black/red/yellow/green/white/gray
 - shape: 字符串，取值 normal/soft/liquid/hard
-- has_blood: 布尔值，是否疑似带血
-- has_mucus: 布尔值，是否带粘液
-- advice: 字符串，基于证据的简短中文建议（不超过 60 字）
-- confidence: 浮点数，0-1，你对本次判断的置信度
+- has_blood: 布尔值，粪便是否带血
+- has_mucus: 布尔值，粪便是否带粘液（注意区分猫砂本身的白色 / 反光）
+- foreign_objects: 对象 {{"detected": 布尔值是否识别到异物, "items": 字符串数组（中文短语，无异物返回空数组 []）, "confidence": 浮点数 0-1}}
+- advice: 字符串，基于证据的简短中文建议（不超过 60 字，若有异物请在建议中提及）
+- confidence: 浮点数，0-1，你对本次整体判断的置信度
 """
 
 # 提取首个 {...} JSON 块（兼容 ```json 围栏与前后说明文字）
@@ -130,6 +143,28 @@ def _parse_json(text: str) -> Optional[Dict[str, Any]]:
             return None
 
 
+def _validate_foreign_objects(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """校验 VLM 输出的 foreign_objects。合法返回规整后的 dict，非法返回 None（不影响整体结论）。"""
+    fo = parsed.get("foreign_objects")
+    if not isinstance(fo, dict):
+        return None
+    detected = fo.get("detected")
+    if not isinstance(detected, bool):
+        return None
+    items = fo.get("items", [])
+    if not isinstance(items, list):
+        return None
+    clean_items = [str(x).strip() for x in items if isinstance(x, str) and str(x).strip()]
+    conf = fo.get("confidence")
+    confidence = float(conf) if isinstance(conf, (int, float)) else 0.5
+    confidence = max(0.0, min(1.0, confidence))
+    return {
+        "detected": detected,
+        "items": clean_items,
+        "confidence": round(confidence, 3),
+    }
+
+
 def _validate(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     try:
         score = parsed.get("health_score")
@@ -168,6 +203,7 @@ def _validate(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "shape": shape,
         "has_blood": has_blood,
         "has_mucus": has_mucus,
+        "foreign_objects": _validate_foreign_objects(parsed),
         "advice": advice,
         "confidence": round(confidence, 3),
     }
@@ -238,6 +274,9 @@ def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str,
         return None, meta
 
     parsed = _parse_json(text)
+    if parsed:
+        # 存 VLM 原始解析 JSON（限 500 字），供追溯 validate_failed / 结论分歧
+        meta["raw_parsed"] = json.dumps(parsed, ensure_ascii=False)[:500]
     if not parsed:
         meta["reason"] = "parse_failed"
         meta["raw"] = text[:500]

@@ -28,6 +28,7 @@ class AnalysisDetail(ORMModel):
     frequency: Optional[float] = None
     advice: Optional[str] = None
     raw_features: Optional[Dict[str, Any]] = None
+    foreign_objects: Optional[Dict[str, Any]] = None
     error_message: Optional[str] = None
     created_at: IsoDateTime
 
@@ -43,6 +44,7 @@ class RecordSummary(ORMModel):
     has_mucus: Optional[bool] = None
     color: Optional[str] = None
     shape: Optional[str] = None
+    foreign_objects: Optional[Dict[str, Any]] = None
 
 
 class RecordListResponse(PaginatedResponse[RecordSummary]):
@@ -56,6 +58,7 @@ class TrendPoint(BaseModel):
     avg_score: Optional[float] = None
     has_blood_count: int
     has_mucus_count: int
+    foreign_objects_count: int
     frequency: Optional[float] = None
 
 

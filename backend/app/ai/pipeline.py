@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import copy
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -44,6 +45,7 @@ def _degraded_result(reason: str) -> Dict[str, Any]:
         "has_mucus": False,
         "color": "brown",
         "shape": "normal",
+        "foreign_objects": None,
         "advice": "图像无法解析，请重新拍摄上传。",
         "raw_features": {
             "pipeline": {
@@ -93,9 +95,15 @@ def run(image_path: str) -> Dict[str, Any]:
         ],
     }
 
-    # 6. VLM 直判（可选）
-    vlm_res, vlm_meta = vlm.judge(image_path, feat)
+    # 6. VLM 直判（可选）—— 过滤掉 CV 的 blood / mucus 判定子对象，
+    #    避免豆腐砂白颗粒 / 反光等 CV 系统性误报带偏 VLM 的独立判断。
+    #    原始完整 feat 仍存入 raw_features.features 供追溯 CV 误报。
+    feat_for_vlm = copy.deepcopy(feat)
+    feat_for_vlm.pop("mucus", None)
+    feat_for_vlm.pop("blood", None)
+    vlm_res, vlm_meta = vlm.judge(image_path, feat_for_vlm)
     pipeline_meta["vlm"] = vlm_meta
+    pipeline_meta["vlm_feat_keys"] = sorted(feat_for_vlm.keys())
 
     # 7. 交叉验证 → 最终结论
     final, consistency = rules.cross_validate(rule, vlm_res)
@@ -127,6 +135,7 @@ def run(image_path: str) -> Dict[str, Any]:
         "has_mucus": final["has_mucus"],
         "color": final["color"],
         "shape": final["shape"],
+        "foreign_objects": final.get("foreign_objects"),
         "advice": advice,
         "raw_features": raw_features,
     }

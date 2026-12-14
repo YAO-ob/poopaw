@@ -1,6 +1,6 @@
 # 宠物猫粪便健康监测系统 — 后端 API 契约
 
-> 版本：v1.3  ｜  基线日期：2026-12-14
+> 版本：v1.4  ｜  基线日期：2026-12-15
 > 本文件是硬件端、AI 分析模块、前端三方的**唯一接口事实源（single source of truth）**。
 > 字段名、类型、状态枚举一旦变更，必须同步修改本文件并通知所有调用方。
 
@@ -136,6 +136,7 @@ http://<host>:<port>/api
 | health_score | int \| null | 健康分 0~100 |
 | has_blood | bool \| null | 是否带血 |
 | has_mucus | bool \| null | 是否带粘液 |
+| foreign_objects | object \| null | 异物识别结果（误食排查），结构见下 |
 | color | string \| null | 颜色，如 `"brown"` / `"black"` / `"red"` |
 | shape | string \| null | 性状，如 `"normal"` / `"soft"` / `"liquid"` |
 | frequency | float \| null | 近 24h 排便次数（次/24h） |
@@ -145,6 +146,8 @@ http://<host>:<port>/api
 | created_at | string | 入库时间（ISO8601） |
 
 > `raw_features` 结构由 AI 模块定义，后端只做透传与持久化，不约束其内部字段（但必须是可序列化 JSON object）。
+>
+> `foreign_objects` 结构：`{ "detected": bool, "items": string[], "confidence": float }`。`detected=false` 时 `items=[]`；VLM 不可用 / 未返回时为 `null`。列表摘要（`/api/records`）也透传该字段，便于前端在历史列表标记异物。
 
 响应示例（completed）：
 ```json
@@ -159,11 +162,12 @@ http://<host>:<port>/api
     "weight_g": 42.5,
     "health_score": 72,
     "has_blood": false,
-    "has_mucus": true,
+    "has_mucus": false,
+    "foreign_objects": { "detected": true, "items": ["疑似线绳"], "confidence": 0.82 },
     "color": "brown",
     "shape": "soft",
     "frequency": 1.0,
-    "advice": "粪便偏软且带粘液，建议观察 24 小时，若持续请就医。",
+    "advice": "粪便偏软，且疑似混有线绳，请留意猫咪是否误食，持续请就医。",
     "raw_features": { "color_rgb": [139, 90, 43], "bbox": [10, 20, 100, 200], "confidence": 0.91 },
     "error_message": null,
     "created_at": "2026-12-08T10:00:03+08:00"
@@ -214,6 +218,7 @@ http://<host>:<port>/api
 | has_mucus | bool \| null |
 | color | string \| null |
 | shape | string \| null |
+| foreign_objects | object \| null |
 
 ### 错误码
 - `40000`：page/page_size 非法、时间区间非法。
@@ -248,6 +253,7 @@ http://<host>:<port>/api
 | avg_score | float \| null | 当日平均健康分 |
 | has_blood_count | int | 当日带血次数 |
 | has_mucus_count | int | 当日带粘液次数 |
+| foreign_objects_count | int | 当日识别到异物的次数 |
 | frequency | float \| null | 当日频率（次/24h，=count） |
 
 `summary` 字段：

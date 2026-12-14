@@ -55,6 +55,24 @@ def _ensure_health_profile_columns(engine) -> None:
             )
 
 
+def _ensure_analysis_record_columns(engine) -> None:
+    """幂等补列：给已存在的 analysis_records 表补 foreign_objects（老库升级）。
+
+    同 _ensure_health_profile_columns：create_all 不改已有表结构，新列靠这里兜底。
+    """
+    from sqlalchemy import inspect as _sa_inspect, text
+
+    insp = _sa_inspect(engine)
+    if "analysis_records" not in insp.get_table_names():
+        return  # 表都还没建，create_all 会按最新模型建（含新列）
+    cols = {c["name"] for c in insp.get_columns("analysis_records")}
+    with engine.begin() as conn:
+        if "foreign_objects" not in cols:
+            conn.execute(
+                text("ALTER TABLE analysis_records ADD COLUMN foreign_objects JSON")
+            )
+
+
 def init_db() -> None:
     """开发环境一键建表（生产请用 Alembic 迁移）。"""
     # 确保所有模型被导入，否则 metadata 为空
@@ -68,8 +86,9 @@ def init_db() -> None:
 
     Base.metadata.create_all(bind=engine)
 
-    # create_all 不改已有表的列；这里兜底给已存在的 health_profiles 补新列
+    # create_all 不改已有表的列；这里兜底给已存在的库补新列
     _ensure_health_profile_columns(engine)
+    _ensure_analysis_record_columns(engine)
 
     # 服务重启兜底：把上次中断残留的 processing 记录标记为 failed，避免永久卡死
     from sqlalchemy import update as _sa_update
