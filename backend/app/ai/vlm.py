@@ -185,3 +185,13 @@ def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str,
         return None, meta
     meta["used"] = True
     return cleaned, meta
+
+
+def get_vlm_config() -> Dict[str, Any]:
+    """暴露 VLM 连接配置，供纯文本对话 agent 复用同一套密钥与模型。"""
+    return {
+        "api_key": _API_KEY,
+        "base_url": _API_BASE,
+        "model": _MODEL,
+        "timeout": _TIMEOUT,
+    }

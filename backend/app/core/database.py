@@ -36,12 +36,40 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _ensure_health_profile_columns(engine) -> None:
+    """幂等补列：create_all 不会修改已存在表的结构，用 inspector 兜底给老库补列。
+
+    项目实际靠 init_db() 的 create_all 演进 schema（Alembic 初始迁移已落后于模型），
+    因此新列必须在这里确保已存在的库也能加上，不能只对空库生效。
+    """
+    from sqlalchemy import inspect as _sa_inspect, text
+
+    insp = _sa_inspect(engine)
+    if "health_profiles" not in insp.get_table_names():
+        return  # 表都还没建，create_all 会按最新模型建（含新列）
+    cols = {c["name"] for c in insp.get_columns("health_profiles")}
+    with engine.begin() as conn:
+        if "avatar_url" not in cols:
+            conn.execute(
+                text("ALTER TABLE health_profiles ADD COLUMN avatar_url VARCHAR(512)")
+            )
+
+
 def init_db() -> None:
     """开发环境一键建表（生产请用 Alembic 迁移）。"""
     # 确保所有模型被导入，否则 metadata 为空
-    from app.models import device, analysis_record, alert, health_profile  # noqa: F401
+    from app.models import (  # noqa: F401
+        device,
+        analysis_record,
+        alert,
+        health_profile,
+        cat_diary,
+    )
 
     Base.metadata.create_all(bind=engine)
+
+    # create_all 不改已有表的列；这里兜底给已存在的 health_profiles 补新列
+    _ensure_health_profile_columns(engine)
 
     # 服务重启兜底：把上次中断残留的 processing 记录标记为 failed，避免永久卡死
     from sqlalchemy import update as _sa_update

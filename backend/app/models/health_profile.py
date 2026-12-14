@@ -25,3 +25,5 @@ class HealthProfile(Base, TimestampMixin):
     baseline_weight_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    avatar_url: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)

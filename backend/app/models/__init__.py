@@ -4,6 +4,7 @@ from app.models.device import Device
 from app.models.analysis_record import AnalysisRecord
 from app.models.alert import Alert
 from app.models.health_profile import HealthProfile
+from app.models.cat_diary import CatDiary
 
 __all__ = [
     "Base",
@@ -12,4 +13,5 @@ __all__ = [
     "AnalysisRecord",
     "Alert",
     "HealthProfile",
+    "CatDiary",
 ]

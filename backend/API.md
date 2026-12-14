@@ -1,6 +1,6 @@
 # 宠物猫粪便健康监测系统 — 后端 API 契约
 
-> 版本：v1.0  ｜  基线日期：2026-12-08
+> 版本：v1.2  ｜  基线日期：2026-12-14
 > 本文件是硬件端、AI 分析模块、前端三方的**唯一接口事实源（single source of truth）**。
 > 字段名、类型、状态枚举一旦变更，必须同步修改本文件并通知所有调用方。
 
@@ -333,7 +333,240 @@ http://<host>:<port>/api
 
 ---
 
-## 6. 字段稳定性承诺（变更管理）
+## 6. POST /api/chat — AI 健康助手对话（流式 / 非流式）
+
+用户向猫健康助手提问，助手基于**内置知识库（RAG 检索）**与（可选）指定设备的**近期检测记录摘要**生成中文回答。支持流式逐字输出；未配置大模型密钥或调用失败时自动降级为基于知识库的规则回答，**接口始终返回 HTTP 200，不抛 4xx/5xx**。
+
+### 请求
+- **Content-Type**：`application/json`
+- **方法**：POST
+- **Body**：
+
+| 字段 | 类型 | 必填 | 默认 | 说明 |
+|------|------|------|------|------|
+| question | string | 是 | — | 用户问题，长度 1~1000 |
+| device_id | string | 否 | — | 关联设备编号；传入则带上该设备近 7 天检测摘要辅助回答 |
+| stream | bool | 否 | false | `true`=流式 SSE 逐字返回；`false`=一次性返回完整回答 |
+| history | array | 否 | [] | 多轮上下文，元素结构 `{ "role": "user"\|"assistant", "content": string }`，最多 20 条 |
+
+请求示例：
+```json
+{
+  "question": "我家猫今天拉了点软便，要紧吗？",
+  "device_id": "LITTER-001",
+  "stream": true,
+  "history": [
+    { "role": "user", "content": "我家猫最近食欲不太好" },
+    { "role": "assistant", "content": "食欲下降可能有多种原因……" }
+  ]
+}
+```
+
+### 非流式响应（`stream=false`）
+使用统一信封，`data` 字段：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| reply | string | 助手回答全文 |
+| sources | array | 引用的知识库条目，元素 `{ "id": string, "title": string, "score": float }`，无命中时为 `[]` |
+| mode | string | `"llm"` 走大模型生成；`"degraded"` 走规则降级 |
+| reason | string \| null | `mode=degraded` 时的原因，如 `no_api_key` / `llm_error`；`mode=llm` 时为 `null` |
+| latency_ms | int | 本次耗时（毫秒） |
+
+非流式响应示例：
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "reply": "先别太担心……",
+    "sources": [
+      { "id": "soft", "title": "软便", "score": 0.72 }
+    ],
+    "mode": "llm",
+    "reason": null,
+    "latency_ms": 1842
+  }
+}
+```
+
+### 流式响应（`stream=true`）
+- **Content-Type**：`text/event-stream`
+- 每条事件为一行 `data: <json>\n\n`（标准 SSE 帧），事件类型由 JSON 的 `type` 字段区分，前端按 `type` 分支处理：
+
+| type | 字段 | 说明 |
+|------|------|------|
+| `start` | `sources`（array）、`mode`（string）、`reason`（string\|null） | 流开始，先推送引用来源与本次模式 |
+| `delta` | `text`（string） | 增量文本片段，前端累加到回答区 |
+| `done` | `reply`（string）、`mode`（string）、`reason`（string\|null） | 流结束，`reply` 为完整回答（前端以此为准兜底） |
+| `error` | `reason`（string） | 中途异常提示（随后仍会跟 `done`，前端无需据此中断，用 `done.reply` 展示即可） |
+
+流式事件序列示例：
+```
+data: {"type":"start","sources":[{"id":"soft","title":"软便","score":0.72}],"mode":"llm","reason":null}
+
+data: {"type":"delta","text":"先别"}
+
+data: {"type":"delta","text":"太担心"}
+
+data: {"type":"done","reply":"先别太担心……","mode":"llm","reason":null}
+
+```
+
+### 降级说明
+- 未配置 `VLM_API_KEY`、模型调用失败 / 超时、流中途断开 → `mode="degraded"`，仍返回基于知识库的回答。
+- 流式降级时，`start` 事件的 `mode` 即为 `"degraded"`，随后照常推送 `delta` + `done`，前端渲染逻辑无需分支区分。
+- 任何情况下 HTTP 状态码均为 `200`，前端只看 `mode` / `done` 字段，不要把业务降级误判为请求失败。
+
+### 错误码
+- `42200`：`question` 为空或超长、`history` 元素 role 非法（Pydantic 请求体校验）。
+- `50000`：未捕获异常（极少，降级链已覆盖绝大多数情况）。
+
+---
+
+## 7. 养猫日记接口（/api/diary）
+
+用户手动记录猫咪日常情况（文字、心情标签、健康评分、备注、照片），可关联到具体设备。数据持久化在后端，支持时间线展示。
+
+### 7.1 数据模型 `DiaryOut`
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | int | 日记 ID（主键） |
+| device_id | string \| null | 关联设备编号，可空 |
+| diary_date | string | 日记日期，`YYYY-MM-DD`，默认今天 |
+| mood | string \| null | 心情/状态标签（前端可给预设：good/normal/bad 等，也可自由填） |
+| content | string | 日记正文 |
+| health_score | int \| null | 手动健康评分 0-100 |
+| note | string \| null | 备注 |
+| image_url | string \| null | 照片相对 URL，如 `/uploads/diary/xxx.jpg`，前端拼接后端地址访问 |
+| created_at | string | 创建时间（ISO8601） |
+| updated_at | string | 更新时间（ISO8601） |
+
+### 7.2 POST /api/diary —— 新建日记
+- Body：
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| content | string | 是 | 正文，1~5000 字 |
+| diary_date | string | 否 | `YYYY-MM-DD`，默认今天 |
+| device_id | string | 否 | 关联设备 |
+| mood | string | 否 | 心情标签，≤32 字 |
+| health_score | int | 否 | 0~100 |
+| note | string | 否 | 备注，≤2000 字 |
+| image_url | string | 否 | 先调 7.6 上传拿到 URL 再填入 |
+
+- 响应 `data`：`DiaryOut`
+
+### 7.3 GET /api/diary —— 日记列表（分页 + 筛选）
+- Query：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| device_id | string | 否 | 按设备筛选 |
+| start_date | string | 否 | 起始日期 `YYYY-MM-DD` |
+| end_date | string | 否 | 结束日期 `YYYY-MM-DD` |
+| page | int | 否 | 默认 1 |
+| page_size | int | 否 | 默认 20，最大 100 |
+
+- 响应 `data`：`{ "items": [DiaryOut], "total": int, "page": int, "page_size": int }`，按日期倒序。
+
+### 7.4 GET /api/diary/{diary_id} —— 单条详情
+- 响应 `data`：`DiaryOut`；不存在返回 `40400`。
+
+### 7.5 PUT /api/diary/{diary_id} —— 更新日记
+- Body：同 7.2，所有字段可选（只传要改的）；不存在返回 `40400`。
+- 响应 `data`：更新后的 `DiaryOut`。
+
+### 7.6 DELETE /api/diary/{diary_id} —— 删除日记
+- 响应 `data`：`{ "id": int, "deleted": true }`；不存在返回 `40400`。
+
+### 7.7 POST /api/diary/upload —— 上传日记照片
+- **Content-Type**：`multipart/form-data`
+- 表单字段：`file`（图片，支持 jpg/png/webp，≤10MB）
+- 响应 `data`：`{ "image_url": "/uploads/diary/xxx.jpg" }`
+- 拿到 `image_url` 后填入新建/更新日记的 `image_url` 字段；前端用「后端地址 + image_url」展示图片。
+
+### 错误码（日记）
+- `42200`：请求体校验失败（正文为空/超长、评分越界等）。
+- `40400`：日记不存在。
+- `40000`：图片类型不支持 / 文件为空 / 超大。
+
+---
+
+## 8. 猫咪档案接口（/api/cats）
+
+每只猫一条档案，关联一个 `device_id`（一猫一盆假设）。切换当前猫 = 切换其 `device_id`，全系统（记录/趋势/告警/日记/聊天）据此过滤。档案信息也会拼进 AI 助手的 prompt，让回答更有针对性。
+
+### 8.1 数据模型 `CatOut`
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| cat_id | string | 档案 ID（后端生成，前端不传） |
+| cat_name | string | 猫咪名字 |
+| device_id | string \| null | 关联设备编号，可空（一猫一盆） |
+| age_months | int \| null | 月龄 |
+| gender | string \| null | 性别：`male` / `female` / `unknown` |
+| breed | string \| null | 品种 |
+| baseline_color | string \| null | 基线粪便颜色（正常色参考） |
+| baseline_shape | string \| null | 基线粪便性状 |
+| baseline_weight_g | int \| null | 基线单次体重（克） |
+| notes | string \| null | 备注 |
+| avatar_url | string \| null | 头像相对 URL，如 `/uploads/cats/xxx.jpg`；空则前端用默认头像 |
+| created_at | string | 创建时间（ISO8601） |
+| updated_at | string | 更新时间（ISO8601） |
+
+### 8.2 POST /api/cats —— 新建档案
+- Body：
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| cat_name | string | 是 | 名字，1~32 字 |
+| device_id | string | 否 | 关联设备 |
+| age_months | int | 否 | ≥0 |
+| gender | string | 否 | male/female/unknown |
+| breed | string | 否 | ≤32 字 |
+| baseline_color | string | 否 | ≤16 字 |
+| baseline_shape | string | 否 | ≤16 字 |
+| baseline_weight_g | int | 否 | ≥0 |
+| notes | string | 否 | ≤1000 字 |
+| avatar_url | string | 否 | 先调 8.7 上传拿到 URL 再填入 |
+
+- `cat_id` 由后端生成，响应 `data`：`CatOut`。
+
+### 8.3 GET /api/cats —— 档案列表
+- Query：`device_id`（可选，按设备过滤）。
+- 响应 `data`：`CatOut[]`（按创建时间倒序）。不分页，通常数量少。
+
+### 8.4 GET /api/cats/{cat_id} —— 单条详情
+- 响应 `data`：`CatOut`；不存在返回 `40400`。
+
+### 8.5 PUT /api/cats/{cat_id} —— 更新档案
+- Body：同 8.2，所有字段可选（只传要改的）；不存在返回 `40400`。
+- 响应 `data`：更新后的 `CatOut`。
+
+### 8.6 DELETE /api/cats/{cat_id} —— 删除档案
+- 响应 `data`：`{ "cat_id": string, "deleted": true }`；不存在返回 `40400`。
+- 注意：删除档案不影响已产生的检测记录/日记（它们按 device_id 存）。
+
+### 8.7 POST /api/cats/avatar —— 上传猫咪头像
+- **Content-Type**：`multipart/form-data`
+- 表单字段：`file`（图片，支持 jpg/png/webp，≤10MB）
+- 响应 `data`：`{ "avatar_url": "/uploads/cats/xxx.jpg" }`
+- 拿到 `avatar_url` 后填入新建/更新档案的 `avatar_url` 字段；前端用「后端地址 + avatar_url」展示。
+
+### 8.8 GET /api/cats/by-device/{device_id} —— 按设备查档案
+- 用于：切换到某设备时取该猫档案（含基线，供趋势图画参考线）；AI 助手内部也用此关联档案。
+- 响应 `data`：`CatOut` 或 `null`（该设备暂无档案时返回 `data: null`，HTTP 仍 200，**不是错误**）。
+
+### 错误码（档案）
+- `42200`：请求体校验失败（名字为空/超长、月龄越界等）。
+- `40400`：档案不存在。
+- `40000`：图片类型不支持 / 文件为空 / 超大。
+
+---
+
+## 9. 字段稳定性承诺（变更管理）
 1. 新增字段：**向后兼容**，可直接添加（调用方忽略未知字段）。
 2. 删除/重命名字段：**破坏性变更**，必须升级大版本（如 `/api/v2/...`）并提前通知。
 3. 枚举新增取值：向后兼容（调用方需兜底未知值），但需在本文件登记。
