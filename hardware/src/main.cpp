@@ -34,7 +34,7 @@ static void handlePhoto(CapturedPhoto& photo, float weight, int64_t ts) {
   if (!timeSynced() || ts == 0) {
     // 时间未同步：先缓存，待 NTP 同步后由重试任务补传（补传时用当前时间）
     cacheSave(photo.data, photo.len, 0, weight);
-    displayShowProgress("时间未同步", "已缓存待补传");
+    displayShowProgress("TIME NOT SYNCED", "Cached, will retry");
     return;
   }
 
@@ -50,12 +50,12 @@ static void handlePhoto(CapturedPhoto& photo, float weight, int64_t ts) {
     LOG("[MAIN] upload ok, polling %s\n", aid.c_str());
   } else if (r == UP_NET_ERR) {
     cacheSave(photo.data, photo.len, ts, weight);
-    displayShowProgress("网络异常", "图片已缓存，将自动补传");
+    displayShowProgress("NETWORK ERROR", "Photo cached, will retry");
     g_holdUntil = millis() + 4000;
     g_state = State::Hold;
   } else {
     // 业务错误（code!=0）：不缓存，参数错误重试也无效
-    displayShowError("上传被拒: " + msg);
+    displayShowError("Upload rejected: " + msg);
     g_holdUntil = millis() + 5000;
     g_state = State::ErrHold;
   }
@@ -84,7 +84,7 @@ static void retryCache() {
     cacheRemove(path);
     LOG("[MAIN] cached upload ok %s\n", path.c_str());
     // 补传成功不抢当前界面，仅记日志；若处于 Idle 可刷新提示
-    if (g_state == State::Idle) displayShowProgress("补传成功", "已上传历史图片");
+    if (g_state == State::Idle) displayShowProgress("RETRY OK", "History uploaded");
   } else if (r == UP_BUS_ERR) {
     cacheRemove(path);  // 业务错误，丢弃避免死循环
     LOG("[MAIN] cached upload rejected, dropped %s\n", path.c_str());
@@ -100,19 +100,19 @@ void setup() {
   displayInit();
   displayShowScreen(Screen::Boot);
 
-  displayShowProgress("初始化", "启动缓存...");
+  displayShowProgress("INITIALIZING", "Starting cache...");
   cacheInit();
 
-  displayShowProgress("初始化", "校准称重...");
+  displayShowProgress("INITIALIZING", "Calibrating scale...");
   scaleInit();
 
-  displayShowProgress("初始化", "连接 WiFi...");
+  displayShowProgress("INITIALIZING", "Connecting WiFi...");
   wifiConnect();
 
-  displayShowProgress("初始化", "初始化摄像头...");
+  displayShowProgress("INITIALIZING", "Init camera...");
   cameraInit();
 
-  displayShowProgress("初始化", "同步 NTP 时间...");
+  displayShowProgress("INITIALIZING", "Syncing NTP...");
   ntpSync();
 
   g_nextSample = millis();
@@ -151,7 +151,7 @@ void loop() {
         handlePhoto(photo, w, ts);
         photo.release();
       } else {
-        displayShowError("拍照失败");
+        displayShowError("Photo failed");
         g_holdUntil = millis() + 4000;
         g_state = State::ErrHold;
       }
@@ -160,7 +160,7 @@ void loop() {
 
     case State::Poll: {
       if (millis() - g_pollStart > POLL_TIMEOUT_MS) {
-        displayShowError("分析超时");
+        displayShowError("Analysis timeout");
         g_holdUntil = millis() + 5000;
         g_state = State::ErrHold;
         break;
@@ -173,11 +173,11 @@ void loop() {
           g_holdUntil = millis() + 15000;
           g_state = State::Hold;
         } else if (pr == POLL_FAILED) {
-          displayShowError("分析失败: " + g_result.errorMessage);
+          displayShowError("Analysis failed: " + g_result.errorMessage);
           g_holdUntil = millis() + 8000;
           g_state = State::ErrHold;
         } else if (pr == POLL_BUS_ERR) {
-          displayShowError("查询失败: " + g_result.errorMessage);
+          displayShowError("Query failed: " + g_result.errorMessage);
           g_holdUntil = millis() + 5000;
           g_state = State::ErrHold;
         }

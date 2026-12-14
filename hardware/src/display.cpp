@@ -38,31 +38,31 @@ void displayShowScreen(Screen s) {
     case Screen::Boot:
       drawHeader("LITTER MONITOR");
       tft.setTextSize(2);
-      tft.drawString("启动中...", 160, 120);
+      tft.drawString("BOOTING...", 160, 120);
       break;
     case Screen::Idle:
-      drawHeader("LITTER MONITOR - 待机");
+      drawHeader("LITTER MONITOR - IDLE");
       tft.setTextSize(2);
-      tft.drawString("等待排便", 160, 110);
+      tft.drawString("WAITING...", 160, 110);
       tft.setTextSize(1);
-      tft.drawString("称重: -- g", 160, 150);
+      tft.drawString("Weight: -- g", 160, 150);
       break;
     case Screen::Capturing:
-      drawHeader("采集中");
+      drawHeader("CAPTURING");
       tft.setTextSize(2);
-      tft.drawString("拍照中...", 160, 120);
+      tft.drawString("TAKING PHOTO...", 160, 120);
       break;
     case Screen::Uploading:
-      drawHeader("上传中");
+      drawHeader("UPLOADING");
       tft.setTextSize(2);
-      tft.drawString("正在上传", 160, 120);
+      tft.drawString("UPLOADING...", 160, 120);
       break;
     case Screen::Analyzing:
-      drawHeader("分析中");
+      drawHeader("ANALYZING");
       tft.setTextSize(2);
-      tft.drawString("AI 分析中...", 160, 110);
+      tft.drawString("AI ANALYZING...", 160, 110);
       tft.setTextSize(1);
-      tft.drawString("请稍候", 160, 145);
+      tft.drawString("PLEASE WAIT", 160, 145);
       break;
     default:
       break;
@@ -82,7 +82,7 @@ void displayShowError(const String& msg) {
   tft.fillScreen(TFT_RED);
   tft.setTextColor(TFT_WHITE, TFT_RED);
   tft.setFreeFont(&FreeSans9pt7b);
-  tft.drawString("错误", 160, 30);
+  tft.drawString("ERROR", 160, 30);
   tft.setFreeFont(nullptr);
   tft.setTextSize(1);
   // 自动换行简易处理
@@ -98,7 +98,7 @@ void displayShowWeight(float grams) {
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.setTextSize(1);
   char buf[32];
-  snprintf(buf, sizeof(buf), "称重: %.1f g", grams);
+  snprintf(buf, sizeof(buf), "Weight: %.1f g", grams);
   tft.drawString(buf, 160, 155);
 }
 
@@ -126,19 +126,19 @@ void displayShowResult(const AnalysisResult& r) {
 
   if (crit) {
     g_lastScreen = Screen::ResultCrit;
-    line1 = "疑似异常，请就医";
-    line2 = r.hasBlood ? "检测到带血" : String("健康分偏低 ") + scoreStr;
-    drawScorePage(COL_BG_CRIT, "健康警告", scoreStr, line1, line2);
+    line1 = "ABNORMAL - SEE VET";
+    line2 = r.hasBlood ? "Blood detected" : String("Low score ") + scoreStr;
+    drawScorePage(COL_BG_CRIT, "HEALTH WARNING", scoreStr, line1, line2);
   } else if (warn) {
     g_lastScreen = Screen::ResultWarn;
-    line1 = "健康状况留意";
-    if (r.hasMucus) line2 = "检测到粘液";
-    else line2 = String("健康分 ") + scoreStr;
-    drawScorePage(COL_BG_WARN, "健康提醒", scoreStr, line1, line2);
+    line1 = "WATCH YOUR CAT";
+    if (r.hasMucus) line2 = "Mucus detected";
+    else line2 = String("Score ") + scoreStr;
+    drawScorePage(COL_BG_WARN, "HEALTH NOTICE", scoreStr, line1, line2);
   } else {
     g_lastScreen = Screen::ResultNormal;
-    line1 = "健康分 " + scoreStr;
-    line2 = r.color.length() ? ("颜色:" + r.color + " 性状:" + r.shape) : "状态正常";
-    drawScorePage(COL_BG_NORMAL, "分析完成", scoreStr, line1, line2);
+    line1 = "Score " + scoreStr;
+    line2 = r.color.length() ? ("Color:" + r.color + " Shape:" + r.shape) : "Normal";
+    drawScorePage(COL_BG_NORMAL, "ANALYSIS DONE", scoreStr, line1, line2);
   }
 }

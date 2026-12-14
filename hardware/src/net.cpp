@@ -237,7 +237,7 @@ PollResult pollAnalysis(const String& analysisId, AnalysisResult& out) {
     return POLL_COMPLETED;
   }
   if (out.status == "failed") {
-    out.errorMessage = d["error_message"].isNull() ? "分析失败" : d["error_message"].as<String>();
+    out.errorMessage = d["error_message"].isNull() ? "Analysis failed" : d["error_message"].as<String>();
     Serial.printf("[POLL] failed: %s\n", out.errorMessage.c_str());
     return POLL_FAILED;
   }
