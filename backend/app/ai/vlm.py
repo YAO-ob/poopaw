@@ -173,6 +173,19 @@ def _validate(parsed: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _max_tokens_for(model: str) -> int:
+    """按模型选择 max_tokens 预算。
+
+    deepseek-flash / deepseek-reasoner 等推理模型会先生成 reasoning_content（思维链），
+    它与最终 content 共用 max_tokens 预算；预算太小会导致思考把额度耗光、content 为空
+    （finish_reason="length"），进而 parse_failed、VLM 结论被丢弃。给推理模型更大余量。
+    """
+    name = (model or "").lower()
+    if "flash" in name or "reasoner" in name or "r1" in name:
+        return 4000
+    return 1000
+
+
 def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any]]:
     cfg = get_vlm_config()
     api_key = cfg["api_key"]
@@ -205,10 +218,21 @@ def judge(image_path: str, features: Dict[str, Any]) -> Tuple[Optional[Dict[str,
             model=model,
             messages=[{"role": "user", "content": content}],
             temperature=0.1,
-            max_tokens=600,
+            max_tokens=_max_tokens_for(model),
         )
         meta["latency_ms"] = int((time.time() - t0) * 1000)
-        text = resp.choices[0].message.content or ""
+        choice = resp.choices[0]
+        msg = choice.message
+        # 诊断字段：content 为空时可立刻区分是 length 截断（推理模型思考耗光预算）
+        # 还是别的原因；无论后续 parse 是否成功都记录。
+        meta["finish_reason"] = getattr(choice, "finish_reason", None)
+        reasoning = getattr(msg, "reasoning_content", None)
+        if not reasoning:
+            extra = getattr(msg, "model_extra", None) or {}
+            if isinstance(extra, dict):
+                reasoning = extra.get("reasoning_content")
+        meta["has_reasoning"] = bool(reasoning)
+        text = msg.content or ""
     except Exception as e:  # noqa: BLE001
         meta["reason"] = f"api_error: {type(e).__name__}: {str(e)[:300]}"
         return None, meta
