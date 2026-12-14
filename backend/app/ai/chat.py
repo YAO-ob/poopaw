@@ -191,11 +191,19 @@ def compose_degraded_reply(
     history_summary: Optional[str],
     cat_profile: Optional[str] = None,
 ) -> str:
-    if not entries:
+    # 只有知识条目、猫咪档案、检测摘要三者全空时才走纯兜底；
+    # 只要档案或检测摘要任一存在，就必须带上，不能因没命中知识而早退丢失。
+    if not entries and not cat_profile and not history_summary:
         return _NO_HIT_FALLBACK
-    lines = ["先别太担心，我查了一下相关的健康知识："]
-    for e, _ in entries:
-        lines.append(f"· {e.get('title')}：{e.get('content')}")
+
+    lines: List[str] = []
+    if entries:
+        lines.append("先别太担心，我查了一下相关的健康知识：")
+        for e, _ in entries:
+            lines.append(f"· {e.get('title')}：{e.get('content')}")
+    else:
+        # 没命中知识库，但手上有猫咪档案/检测数据 → 换个不误导的暖场
+        lines.append("关于你家猫咪，我整理了一下目前掌握的情况：")
     if cat_profile:
         lines.append("")
         lines.append("这只猫咪的档案是：")
