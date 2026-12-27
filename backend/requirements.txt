@@ -24,3 +24,6 @@ opencv-python-headless>=4.9,<6
 openai>=1.40,<4
 # YOLOv8 目标检测（会拉取 torch；权重未缓存时自动降级，可不装）
 ultralytics>=8.2,<9
+
+# ===== mDNS 局域网发现（硬件用 poopaw.local 寻址后端，避免硬编码 IP）=====
+zeroconf>=0.131,<1

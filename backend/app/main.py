@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.database import init_db
+from app.core.mdns import start_mdns, stop_mdns
 from app.core.response import BizError, Err, biz_error_handler, unhandled_exception_handler
 
 settings = get_settings()
@@ -21,7 +22,11 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     # 开发环境一键建表（生产请走 Alembic：alembic upgrade head）
     init_db()
-    yield
+    start_mdns()
+    try:
+        yield
+    finally:
+        stop_mdns()
 
 
 app = FastAPI(

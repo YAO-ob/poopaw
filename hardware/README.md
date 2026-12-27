@@ -34,7 +34,7 @@ ESP32-CAM 的摄像头固定占用以下引脚，**绝对不能挪用**：
 | **TFT 彩屏 DC** | **GPIO 2** | 输出 | 同时驱动板载红灯（不影响） |
 | TFT 彩屏 RST | — | — | **直接接到 ESP32 的 EN 引脚**，不占 GPIO（共用复位） |
 | TFT 彩屏 BL/LED | — | — | **直接接 3.3V**，常亮，不占 GPIO |
-| **HX711 DOUT (DT)** | **GPIO 16** | 输入 | 模块的 DOUT |
+| **HX711 DOUT (DT)** | **GPIO 33** | 输入 | 模块的 DOUT（WROVER-DEV 板无 GPIO16，改用 GPIO33）|
 | **HX711 SCK** | **GPIO 12** | 输出 | 模块的 SCK —— **必须外接 10kΩ 下拉到 GND**（见下） |
 | 板载补光灯 | GPIO 4 | 输出 | 拍照时点亮照明，高电平有效 |
 
@@ -58,7 +58,7 @@ ESP32-CAM              ILI9341 屏
 ESP32-CAM              HX711
    3.3V ─────────────── VCC
    GND  ─────────────── GND
-   GPIO16 ───────────── DOUT (DT)
+   GPIO33 ───────────── DOUT (DT)
    GPIO12 ───────────── SCK
                           │
                        10kΩ

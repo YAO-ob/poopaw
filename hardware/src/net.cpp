@@ -1,6 +1,7 @@
 #include "net.h"
 #include "config.h"
 #include <WiFi.h>
+#include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <time.h>
@@ -25,6 +26,7 @@ bool wifiConnect() {
   Serial.println();
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("[WIFI] connected, IP=%s\n", WiFi.localIP().toString().c_str());
+    MDNS.begin("litter-monitor");  // 初始化 mDNS 客户端，用于解析 poopaw.local
     return true;
   }
   Serial.println("[WIFI] connect timeout/failed");
@@ -80,8 +82,9 @@ int64_t nowMillis() {
   return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
 }
 
-// ---------------- 后端地址解析 ----------------
-static void parseBackend(String& host, uint16_t& port) {
+// ---------------- 后端地址解析（支持 mDNS .local 域名） ----------------
+// 返回 true 表示 host 已就绪（是 IP 字符串或已从 .local 解析成 IP）；false 表示解析失败。
+static bool resolveBackend(String& host, uint16_t& port) {
   String s = BACKEND_BASE;
   s.replace("http://", "");
   int c = s.indexOf(':');
@@ -92,6 +95,22 @@ static void parseBackend(String& host, uint16_t& port) {
     host = s;
     port = 80;
   }
+  // .local 域名走 mDNS 解析成 IP（LwIP 普通 DNS 不支持 .local）
+  if (host.endsWith(".local")) {
+    String name = host;
+    name.replace(".local", "");
+    // Arduino-ESP32 core 4.0.0：queryHost 直接返回 IPAddress，解析失败时为 0.0.0.0
+    // （旧版 core 返回解析数量 int + MDNS.IP(i)，4.0.0 已移除 IP()，故按此版本 API 适配）
+    IPAddress ip = MDNS.queryHost(name, 2000);  // 2s 超时
+    if ((uint32_t)ip != 0) {
+      host = ip.toString();
+      Serial.printf("[MDNS] resolved %s.local -> %s\n", name.c_str(), host.c_str());
+      return true;
+    }
+    Serial.printf("[MDNS] resolve %s.local failed\n", name.c_str());
+    return false;
+  }
+  return true;
 }
 
 // ---------------- POST /api/upload（multipart/form-data，手写避免 HTTPClient 二进制坑） ----------------
@@ -103,7 +122,10 @@ UploadResult uploadPhoto(const uint8_t* jpg, size_t len, int64_t tsMs, float wei
 
   String host;
   uint16_t port;
-  parseBackend(host, port);
+  if (!resolveBackend(host, port)) {
+    Serial.println("[UP] backend resolve failed");
+    return UP_NET_ERR;
+  }
 
   WiFiClient client;
   client.setTimeout(HTTP_TIMEOUT_MS);
@@ -200,8 +222,14 @@ UploadResult uploadPhoto(const uint8_t* jpg, size_t len, int64_t tsMs, float wei
 // ---------------- GET /api/analysis/{id} ----------------
 PollResult pollAnalysis(const String& analysisId, AnalysisResult& out) {
   if (!wifiConnected()) return POLL_NET_ERR;
+  String host;
+  uint16_t port;
+  if (!resolveBackend(host, port)) {
+    Serial.println("[POLL] backend resolve failed");
+    return POLL_NET_ERR;
+  }
   HTTPClient http;
-  String url = String(BACKEND_BASE) + BACKEND_PATH_ANALYSIS + "/" + analysisId;
+  String url = "http://" + host + ":" + String(port) + BACKEND_PATH_ANALYSIS + "/" + analysisId;
   http.begin(url);
   http.setTimeout(HTTP_TIMEOUT_MS);
   int httpCode = http.GET();

@@ -129,7 +129,7 @@
 1. **供电与下载模式验证**：USB-TTL 接 UART0（GPIO1 TX→TTL-RX，GPIO3 RX←TTL-TX，共地），GPIO0 接 GND → 按 RST → `pio run -t upload` 烧录 → 烧完断 GPIO0 → 按 RST。验证串口出现 `==== Litter Monitor ESP32-CAM boot ====`。
 2. **屏幕点亮**：按 [README.md](README.md) 引脚表接 ILI9341（HSPI：MOSI=13/SCK=14/CS=15/DC=2，RST/BL 接 3V3）。上电后应看到横屏「LITTER MONITOR / 启动中…」→「等待排便 / 称重: -- g」。若黑屏：先查接线与 `TFT_RST`（真机为 -1 靠软件复位，若屏不响应需把 RST 接一个 GPIO 并改 `config`）。
 3. **WiFi / NTP**：串口应出现 `[WIFI] connected, IP=...` 和 `[NTP] synced, epoch=...`。否则查 SSID/密码/路由器 2.4G 频段（ESP32 不支持 5G）。
-4. **称重标定**：接 HX711（DOUT=16/SCK=12，**GPIO12 必须外接 10kΩ 下拉到 GND**，否则启动失败）。上电去皮后放已知砝码，调整 `SCALE_CALIBRATION` 使 `get_units()` 返回准确克数；串口应看到 Idle 屏底部「称重: X.X g」随重量变化。
+4. **称重标定**：接 HX711（DOUT=33/SCK=12，**GPIO12 必须外接 10kΩ 下拉到 GND**，否则启动失败）。上电去皮后放已知砝码，调整 `SCALE_CALIBRATION` 使 `get_units()` 返回准确克数；串口应看到 Idle 屏底部「称重: X.X g」随重量变化。
 5. **排便触发联调**：用手按压/放砝码模拟猫进入（>20g 持续 >3s 后移除），串口应打印 `[MAIN] defecation event!`，屏切「拍照中」。调整 `SCALE_TRIGGER_GRAMS / MIN_OCCUPY_MS` 到不误触发、不漏触发。
 6. **拍照 + 上传成功路径**：触发后应拍到 JPEG 并上传到后端，后端返回 `analysis_id`，串口 `[UP] ok analysis_id=...`，屏切「分析中」→ 轮询到 `completed` 后显示健康分/颜色/带血结果页。用后端日志交叉确认图片落盘与分析入库。
 7. **断网降级**：断开后端或 WiFi，触发后应走 `[UP] connect failed` → `[CACHE] saved ... pending=1`，恢复网络后 `[MAIN] retrying cached uploads` 自动补传成功。

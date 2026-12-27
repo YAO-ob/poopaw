@@ -10,9 +10,10 @@
 #define WIFI_TIMEOUT_MS  20000          // 连接超时
 
 // ---------------- 后端 ----------------
-// 开发时填后端电脑的局域网 IP，例如 "http://192.168.1.100:8000"
-// 注意：ESP32 与后端需在同一局域网，且后端需监听 0.0.0.0 而非 127.0.0.1
-#define BACKEND_BASE     "http://192.168.1.100:8000"
+// 使用 mDNS 固定域名寻址：后端启动时广播 poopaw.local → 本机IP，
+// 硬件用 MDNS.queryHost("poopaw") 解析，换 WiFi/热点后 IP 变了也能自动跟上，
+// 演示现场无需改代码重新烧录。后端需监听 0.0.0.0:8000 并启动 mDNS 注册。
+#define BACKEND_BASE     "http://poopaw.local:8000"
 #define BACKEND_PATH_UPLOAD    "/api/upload"
 #define BACKEND_PATH_ANALYSIS  "/api/analysis"   // 最终为 /api/analysis/{id}
 #define HTTP_TIMEOUT_MS  8000
@@ -35,7 +36,7 @@
 #define CAM_WARMUP_MS     800           // 补光灯点亮后稳定时间
 
 // ---------------- HX711 称重 ----------------
-#define HX711_DOUT_PIN    16            // DT / DOUT
+#define HX711_DOUT_PIN    33            // DT / DOUT（WROVER-DEV 板未引出 GPIO16，改用空闲 GPIO33）
 #define HX711_SCK_PIN     12            // SCK —— GPIO12 为 MTDI 启动管脚，必须外接 10k 下拉电阻到 GND！
 #define SCALE_GAIN        128           // 通道A增益
 // 标定：放已知砝码后调整，使 get_units() 返回克数。默认 1.0（需现场标定）
