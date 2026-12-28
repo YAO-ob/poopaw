@@ -1,6 +1,6 @@
-# 宠物猫粪便健康监测系统 —— ESP32-CAM 硬件端
+# 宠物猫粪便健康监测系统 —— ESP32-WROVER-DEV 硬件端
 
-硬件端完成：**HX711 称重感知排便 → ESP32-CAM 拍照 → 上传后端 → 轮询分析结果 → ILI9341 彩屏显示健康状态**；后端不可达时图片缓存到 Flash（LittleFS），网络恢复后自动补传。
+硬件端完成：**HX711 称重感知排便 → ESP32-WROVER-DEV + OV5640 拍照 → 上传后端 → 轮询分析结果 → ILI9341 彩屏显示健康状态**；后端不可达时图片缓存到 Flash（LittleFS），网络恢复后自动补传。
 
 工程路径：`c:\Users\YAOob\Desktop\毕设\hardware\`
 
@@ -10,19 +10,20 @@
 
 | 模块 | 型号 | 说明 |
 |------|------|------|
-| 主控 | ESP32-CAM（AI-Thinker） | OV2640 摄像头，板载 4MB Flash + 4MB PSRAM |
-| 屏幕 | 2.4" ILI9341 SPI 彩屏 | 320×240，横屏 |
+| 主控 | **ESP32-WROVER-DEV V1.6 CAM 开发板** | ESP32-D0WDQ6，4MB PSRAM，板载 CH340C，配 OV5640（SCCB 0x3C）；**不是 AI-Thinker ESP32-CAM** |
+| 屏幕 | 2.4" ILI9341 SPI 彩屏 | 240×320，横屏；8 脚带电平转换模块，**VCC 必须 5V** |
 | 称重 | HX711 + 电阻应变式称重传感器 | 量程按需（如 5kg） |
 | 其它 | 杜邦线、10kΩ 电阻 ×1 | GPIO12 下拉（见接线注意） |
 
 ---
 
-## 2. 引脚分配（关键：ESP32-CAM 引脚紧张，必须避开摄像头）
+## 2. 引脚分配（ESP32-WROVER-DEV V1.6，摄像头座与 WROVER-KIT / Freenove 同序）
 
-ESP32-CAM 的摄像头固定占用以下引脚，**绝对不能挪用**：
-`GPIO 0, 5, 18, 19, 21, 22, 23, 25, 26, 27, 32, 34, 35, 36, 39`
+> ⚠ 本板摄像头座**不是** AI-Thinker ESP32-CAM 的引脚顺序。板子丝印为 `ESP32-WROVER-DEV V1.6`，摄像头座走线对应 arduino-esp32 `camera_pins.h` 的 `CAMERA_MODEL_WROVER_KIT`：
+> **XCLK=21**，SIOD=26，SIOC=27，**D0..D7 = 4, 5, 18, 19, 36, 39, 34, 35**，VSYNC=25，HREF=23，PCLK=22，PWDN/RESET 未接 GPIO（-1）。
+> 若误用 AI-Thinker 的映射（XCLK=0、PWDN=32、D0=5），XCLK 根本没送到摄像头 → SCCB 无 ACK、`esp_camera_init` 返回 0x106。
 
-其余可用引脚的分配如下：
+摄像头座固定占用 `GPIO 4, 5, 18, 19, 21, 22, 23, 25, 26, 27, 34, 35, 36, 39`，**绝对不能挪用**。其余分配如下：
 
 | 功能 | GPIO | 方向 | 备注 |
 |------|------|------|------|
@@ -31,12 +32,13 @@ ESP32-CAM 的摄像头固定占用以下引脚，**绝对不能挪用**：
 | **TFT 彩屏 MOSI (SDA)** | **GPIO 13** | 输出 | HSPI MOSI |
 | **TFT 彩屏 SCK** | **GPIO 14** | 输出 | HSPI SCLK |
 | **TFT 彩屏 CS** | **GPIO 15** | 输出 | HSPI CS |
-| **TFT 彩屏 DC** | **GPIO 2** | 输出 | 同时驱动板载红灯（不影响） |
-| TFT 彩屏 RST | — | — | **直接接到 ESP32 的 EN 引脚**，不占 GPIO（共用复位） |
+| **TFT 彩屏 DC** | **GPIO 2** | 输出 | 与板载 IO2 指示灯共用（实测可正常显示） |
+| TFT 彩屏 RST | — | — | **直接接到 ESP32 的 EN 引脚**，不占 GPIO（`TFT_RST=-1`，库发 SWRESET 软件复位） |
 | TFT 彩屏 BL/LED | — | — | **直接接 3.3V**，常亮，不占 GPIO |
+| TFT 彩屏 VCC | — | — | **接 5V**（该模块带电平转换芯片，VCC 必须 5V） |
 | **HX711 DOUT (DT)** | **GPIO 33** | 输入 | 模块的 DOUT（WROVER-DEV 板无 GPIO16，改用 GPIO33）|
 | **HX711 SCK** | **GPIO 12** | 输出 | 模块的 SCK —— **必须外接 10kΩ 下拉到 GND**（见下） |
-| 板载补光灯 | GPIO 4 | 输出 | 拍照时点亮照明，高电平有效 |
+| 补光灯 | — | — | 本板**没有** AI-Thinker 的 GPIO4 白光补光灯；GPIO4 是摄像头 D0，严禁当输出驱动（`CAM_FLASH_PIN=-1`、`CAM_USE_FLASH=0`） |
 
 > ⚠️ **GPIO 12 下拉电阻（必须）**：GPIO12 是 ESP32 的 MTDI 启动管脚，上电瞬间若为高电平会强制 Flash 工作在 1.8V，导致模块无法启动。HX711 的 SCK 线上电时为高阻浮空，可能误判为高，因此**必须在 GPIO12 与 GND 之间接一个 10kΩ 下拉电阻**，确保上电时为低电平。
 
@@ -45,8 +47,8 @@ ESP32-CAM 的摄像头固定占用以下引脚，**绝对不能挪用**：
 ### 接线一览
 
 ```
-ESP32-CAM              ILI9341 屏
-   3.3V ─────────────── VCC
+ESP32-WROVER-DEV       ILI9341 屏
+   5V ───────────────── VCC      （模块带电平转换，必须 5V）
    GND ──────────────── GND
    GPIO13 ───────────── MOSI/SDA
    GPIO14 ───────────── SCK
@@ -55,7 +57,7 @@ ESP32-CAM              ILI9341 屏
    EN    ────────────── RST      （共用复位）
    3.3V  ────────────── BL/LED   （常亮）
 
-ESP32-CAM              HX711
+ESP32-WROVER-DEV       HX711
    3.3V ─────────────── VCC
    GND  ─────────────── GND
    GPIO33 ───────────── DOUT (DT)
@@ -96,31 +98,67 @@ HX711 ──────────────── 称重传感器（E+/E-/A
 ```bash
 cd c:\Users\YAOob\Desktop\毕设\hardware
 pio run                 # 编译
-pio run -t upload       # 烧录（接好 USB-TTL，GPIO0 接 GND 进入下载模式）
-pio device monitor      # 串口日志，波特率 115200
+pio device monitor      # 串口日志，115200（会占用 COM3，烧录前先关掉）
 ```
 
 > 首次编译会自动下载 espressif32 平台、工具链和依赖库（TFT_eSPI / HX711 / ArduinoJson），需联网，耗时较长。
 > 本工程提供了独立的 `.pio-venv`（PlatformIO 运行环境）和 `.pio-core`（核心/缓存），均在 `.gitignore` 中，不会污染仓库。
+
+#### 烧录（2026-12-28 实测，手动进下载模式）
+
+板载 CH340C 的 DTR/RTS 自动下载不可用，按 handoff 里验证过的方式：
+
+1. 接好 USB（`COM3`），确认没有串口监视器占着端口；
+2. 按住 **BOOT** → 短按 **EN(RST)** → 松开 EN → 松开 BOOT；
+3. 立即执行：
+
+```powershell
+$env:PLATFORMIO_CORE_DIR = 'C:\pio'
+C:\pio\packages\tool-esptool\esptool.exe --chip esp32 --port COM3 --baud 115200 `
+  --before no-reset --after hard-reset write-flash 0x10000 `
+  C:\Users\YAOob\Desktop\毕设\hardware\.pio\build\esp32cam\firmware.bin
+```
+
+看到 `Hash of data verified.` 即写入成功。只烧 app 分区（0x10000，`partitions.csv` 的 app0 2MB）；bootloader / 分区表沿用板内已有内容。烧完若串口没有启动日志，短按一下 EN 即可。
+
+#### ⚠ 两个已实测的坑（相关修复不要删）
+
+1. **TFT_eSPI 必须注入项目的 `User_Setup.h` —— 白屏根因**
+   - TFT_eSPI 库目录自带一份 `User_Setup.h`。编译库源码时 `-I` 搜索顺序是库目录在前、项目 `include/` 不在列表中，所以 `#include <User_Setup.h>` 实际命中的是库默认配置：**`TFT_DC=GPIO0`、`TFT_RST=GPIO2`、SPI 27MHz**，而不是项目的 `DC=GPIO2、RST=-1、HSPI 13/14/15`。
+   - 实接的显示屏 DC 脚因此被库当成 RST 一直拉高，屏停在“数据模式”、不执行任何初始化命令 → 纯白。
+   - 修复：`platformio.ini` 的 `build_flags` 里加了 `-DUSER_SETUP_LOADED=1` 和 `-include include/User_Setup.h`，强制 TFT_eSPI 库源码也用项目配置；`display.cpp` 另有 `static_assert` 护栏，配置丢了会直接编译报错。
+   - 改完 `User_Setup.h` 里的引脚/频率后，请 `pio run -t clean` 再 `pio run`：该文件靠 `-include` 注入，PlatformIO 的增量扫描不会追踪它对 `TFT_eSPI.cpp` 的依赖。
+   - **`LCD_ID_readback=0x0000` 不是故障**：本屏 8 根线里没有接 SDO/MISO，读回必然是 0。判断屏幕是否正常看开机 0.4s 红屏自检和 `[DISP] pins MOSI=13 SCLK=14 CS=15 DC=2 RST=-1` 日志。
+2. **摄像头不是 AI-Thinker 引脚 —— 0x106 根因**
+   - 旧 `camera.cpp` 的 XCLK=0、PWDN=32、D0=5 是 AI-Thinker ESP32-CAM 的；WROVER-DEV 上 XCLK 实际是 **GPIO21**，数据线为 4/5/18/19/36/39/34/35，PWDN/RESET 未接（-1）。
+   - `camHwProbe()` 的 LEDC：core 4.0.0 的 LEDC 时钟源 80MHz，10MHz 最多 3-bit 分辨率；旧代码用 8-bit 必然失败，XCLK 没跑起来就去扫 I2C，所以“无 ACK”是假阴性。现用 `LEDC_TIMER_2_BIT`、`duty=2/4` 并检查返回值。
+   - GPIO4 是摄像头 D0，不是补光灯：旧 `CAM_FLASH_PIN=4` 会把它 `pinMode(OUTPUT)` 并与传感器输出打架；现改为 `CAM_FLASH_PIN=-1`、`CAM_USE_FLASH=0`。
+   - 正常开机日志的关键行：
+     ```
+     [CAM] XCLK(GPIO21) ON: LEDC 10MHz 2-bit duty=2/4, ledcReadFreq=10000000 Hz
+     [CAM]   I2C ACK at 0x3C  (OV2640=0x30  OV5640=0x3C)
+     [CAM] init OK, sensor PID=0x5640 (OV5640=0x5640), framesize_enum=11
+     [CAM] self-test: frame OK 800x600, 12807 bytes, JPEG SOI=FFD8
+     ```
 
 ### 方式 B：Arduino IDE
 
 1. 安装 `esp32` 开发板包（版本 2.0.x 稳定）。
 2. 库管理器安装：`TFT_eSPI`、`HX711`、`ArduinoJson`（v7）。
 3. 把 `include/config.h` 的配置复制到 sketch，把 `include/User_Setup.h` 放到 `~/Arduino/libraries/TFT_eSPI/` 覆盖默认配置（或在 IDE 中选择对应引脚）。
-4. 开发板选 `AI Thinker ESP32-CAM`，**Partition Scheme 选 `Huge APP (3MB No OTA/1MB SPIFFS)` 或自定义分区表**，**PSRAM 选 Enabled**。
+4. 开发板选 `ESP32 Wrover Module`（不是 `AI Thinker ESP32-CAM`），**Partition Scheme 用 `partitions.csv` 的自定义分区表**，**PSRAM 选 Enabled**。
 5. 把 `src/*.cpp` 内容合并为一个 `.ino`（Arduino IDE 单文件），或用 Arduino IDE 的多文件功能。
 
-### 烧录接线（USB-TTL）
+### 烧录接线（本板自带 CH340C，直接插 USB 即可）
 
-| USB-TTL | ESP32-CAM |
+| USB-TTL | ESP32-WROVER-DEV |
 |---------|-----------|
 | 5V | 5V / VCC |
 | GND | GND |
 | TX | U0R (GPIO3) |
 | RX | U0T (GPIO1) |
 
-烧录时：**GPIO0 接 GND → 按一下 RST → 烧录 → 烧完断开 GPIO0 → 再按 RST 运行**。
+若用外置 USB-TTL：**GPIO0 接 GND → 按一下 EN → 烧录 → 烧完断开 GPIO0 → 再按 EN 运行**。
 
 ---
 
@@ -185,7 +223,7 @@ pio device monitor      # 串口日志，波特率 115200
 
 | 模块 | 真机 | 仿真（`SIMULATION`） |
 |------|------|----------------------|
-| 摄像头 | OV2640 实拍 JPEG | 内置 16×16 有效 JPEG（`src/sim_fake_jpeg.h`） |
+| 摄像头 | OV5640 实拍 JPEG | 内置 16×16 有效 JPEG（`src/sim_fake_jpeg.h`） |
 | HX711 称重 | 真实传感器读数 | 软件注入「0→650g→停留→回落→0」周期曲线（`scale.cpp` 仿真分支），周期 45s |
 | ILI9341 显示 | 真实屏 | Wokwi ILI9341 模型，**引脚与真机一致**（13/14/15/2，RST/BL 接 3V3） |
 | WiFi / HTTP 上传 / 轮询 | 真实 | 真实代码（Wokwi 桥接主机网络） |

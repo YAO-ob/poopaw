@@ -1,9 +1,12 @@
 // =====================================================================
-//  TFT_eSPI 用户配置 —— ILI9341 (240x320) + ESP32-CAM
+//  TFT_eSPI 用户配置 —— ILI9341 (240x320) + ESP32-WROVER-DEV V1.6
 //  真机与 Wokwi 仿真共用此文件（两个 env 的 include_dir 都指向这里）。
+//  ⚠ 必须经 platformio.ini 的 `-DUSER_SETUP_LOADED=1 -include include/User_Setup.h`
+//    注入：TFT_eSPI 库目录自带同名 User_Setup.h，普通 `-Iinclude` 对它不生效，
+//    库源码会静默使用自己的默认脚位（DC=GPIO0/RST=GPIO2）→ 真机白屏。
 //
-//  关键：摄像头已占用 VSPI（IO18/19/23），屏幕必须走 HSPI（IO13/14/15），
-//        否则与摄像头引脚冲突，导致初始化失败。
+//  关键：摄像头座占用 GPIO 4/5/18/19/21/22/23/25/26/27/34/35/36/39
+//        （含 18/19/23），屏幕必须走 HSPI（IO13/14/15），否则引脚冲突。
 // =====================================================================
 #pragma once
 
@@ -12,7 +15,7 @@
 #define TFT_HEIGHT 320
 
 // ---- 引脚 ----
-// 真机：摄像头占 VSPI(18/19/23)，屏幕必须走 HSPI(13/14/15)，故默认值如下。
+// 真机：摄像头占 18/19/23 等脚，屏幕必须走 HSPI(13/14/15)，故默认值如下。
 // 仿真：无真实摄像头，VSPI 空闲，由 wokwi/platformio.ini 的 -D 覆盖为 VSPI 默认脚
 //       （Wokhi 官方示例均用 VSPI，HSPI 在 Wokhi 中显示不正常）。
 #ifndef TFT_MOSI
@@ -28,9 +31,9 @@
 #define TFT_DC   2
 #endif
 #ifndef TFT_RST
-#define TFT_RST  -1      // 真机 RST 接 EN/3V3 不占 GPIO，靠软件复位
+#define TFT_RST  -1      // 真机 RST 接 EN（共用复位），不占 GPIO，库发 SWRESET 软件复位
 #endif
-#define TFT_MISO -1      // 屏幕只读不写，MISO 不接（GPIO19 被摄像头 VSPI 占用）
+#define TFT_MISO -1      // 屏幕只写不读，SDO/MISO 不接（读 ID 得 0 属正常）
 
 #ifndef SIMULATION
 #define USE_HSPI_PORT    // 真机：屏幕走 HSPI(IO13/14/15)，避开摄像头的 VSPI(IO18/19/23)
@@ -40,10 +43,10 @@
 // #define TFT_BL   -1
 
 #ifndef SPI_FREQUENCY
-#define SPI_FREQUENCY       40000000
+#define SPI_FREQUENCY       20000000
 #endif
 #ifndef SPI_READ_FREQUENCY
-#define SPI_READ_FREQUENCY  20000000
+#define SPI_READ_FREQUENCY  10000000
 #endif
 
 // ---- 字体（display.cpp 用 FreeSansBold24pt7b / FreeSans9pt7b，在 cpp 里直接 include）----

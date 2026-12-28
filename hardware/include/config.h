@@ -31,8 +31,10 @@
 // SVGA(800x600) JPEG 体积与画质均衡，PSRAM 压力小，推荐
 #define CAM_FRAMESIZE     FRAMESIZE_SVGA
 #define CAM_JPEG_QUALITY  12            // 0~63，越小画质越好体积越大
-#define CAM_FLASH_PIN     4             // AI-Thinker 板载补光灯(白光)，高电平点亮
-#define CAM_USE_FLASH     1             // 1=拍照时点亮补光灯
+// ⚠ ESP32-WROVER-DEV V1.6 没有 AI-Thinker 的 GPIO4 白光补光灯：
+//   这块板的 GPIO4 是摄像头数据线 D0，驱动它会破坏图像。
+#define CAM_FLASH_PIN     -1            // -1 = 无补光灯引脚（不驱动任何 GPIO）
+#define CAM_USE_FLASH     0             // 1=拍照时点亮补光灯（仅 AI-Thinker ESP32-CAM 用）
 #define CAM_WARMUP_MS     800           // 补光灯点亮后稳定时间
 
 // ---------------- HX711 称重 ----------------

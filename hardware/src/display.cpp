@@ -3,6 +3,11 @@
 #include <TFT_eSPI.h>
 // FreeSans9pt7b / FreeSansBold24pt7b 由 User_Setup.h 的 LOAD_GFXFF 经 gfxfont.h 自动加载，无需手动 include
 
+// 编译期护栏：确认 TFT_eSPI 库源码确实拿到了项目 include/User_Setup.h。
+// 之前库源码命中了库目录自带的默认 setup（DC=0, RST=2），导致真机白屏。
+static_assert(TFT_MOSI == 13 && TFT_SCLK == 14 && TFT_CS == 15 && TFT_DC == 2 && TFT_RST == -1,
+              "TFT_eSPI is not using the project User_Setup.h (check platformio.ini -include)");
+
 static TFT_eSPI tft = TFT_eSPI();
 static Screen g_lastScreen = Screen::Boot;
 
@@ -14,10 +19,26 @@ static Screen g_lastScreen = Screen::Boot;
 #define COL_TEXT       0xFFFF
 
 void displayInit() {
+  Serial.println(F("[DISP] init begin"));
+  Serial.printf("[DISP] pins MOSI=%d SCLK=%d CS=%d DC=%d RST=%d MISO=%d\n",
+                TFT_MOSI, TFT_SCLK, TFT_CS, TFT_DC, TFT_RST, TFT_MISO);
   tft.init();
+  // 读 LCD ID（RDDID=0x04）：TFT_eSPI 2.5.x 无 readID()，改用 readcommand32。
+  // 注意：本模块只接了 8 根线，SDO/MISO 悬空 -> 读回 0/0xFFFF 是正常现象，
+  // 不能据此判断 SPI 写失败（显示是否正常以接着的红屏自检为准）。
+  uint32_t lcdId32 = tft.readcommand32(0x04);
+  uint16_t lcdId = (uint16_t)(lcdId32 >> 8);
+  Serial.printf("[DISP] init done w=%d h=%d rot=%d LCD_ID_readback=0x%04X (raw=0x%08X; MISO unconnected -> 0 is expected)\n",
+                tft.width(), tft.height(), tft.getRotation(), lcdId, (unsigned)lcdId32);
   tft.setRotation(1);          // 横屏 320x240
+  // 自检：先填红停留 400ms，肉眼能看到红色即证明 SPI 通信正常；再清屏
+  Serial.println(F("[DISP] self-test: fill RED (look at screen)"));
+  tft.fillScreen(TFT_RED);
+  delay(400);
+  Serial.println(F("[DISP] self-test: fill BLACK"));
   tft.fillScreen(TFT_BLACK);
   tft.setTextDatum(MC_DATUM);  // 居中
+  Serial.println(F("[DISP] ready"));
 }
 
 static void drawHeader(const String& title) {
