@@ -1,5 +1,6 @@
 #include "net.h"
 #include "config.h"
+#include "wifi_prov.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
 #include <HTTPClient.h>
@@ -14,9 +15,24 @@ static uint32_t g_lastNtpRetry = 0;
 bool wifiConnected() { return WiFi.status() == WL_CONNECTED; }
 
 bool wifiConnect() {
+  // 凭据优先级：Preferences(NVS) 中网页配网保存的配置 > config.h 的编译宏（工厂默认值）。
+  String ssid, pass;
+  if (wifiConfigLoad(ssid, pass)) {
+    Serial.printf("[WIFI] using saved config: %s\n", ssid.c_str());
+  } else {
+    ssid = WIFI_SSID;
+    pass = WIFI_PASSWORD;
+    // config_local.h 不存在时的占位符/空值连不上，直接判失败，省去白等超时
+    if (ssid.length() == 0 || ssid == "YOUR_WIFI_SSID") {
+      Serial.println("[WIFI] no saved or factory credentials");
+      return false;
+    }
+    Serial.printf("[WIFI] no saved config, trying factory default: %s\n", ssid.c_str());
+  }
+
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  WiFi.begin(ssid.c_str(), pass.c_str());
   Serial.print("[WIFI] connecting");
   uint32_t t = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t < (uint32_t)WIFI_TIMEOUT_MS) {

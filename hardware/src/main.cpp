@@ -10,6 +10,7 @@
 #include "camera.h"
 #include "net.h"
 #include "cache.h"
+#include "wifi_prov.h"
 
 #if DBG_LOG
 #define LOG(...) Serial.printf(__VA_ARGS__)
@@ -107,13 +108,19 @@ void setup() {
   scaleInit();
 
   displayShowProgress("INITIALIZING", "Connecting WiFi...");
-  wifiConnect();
+  if (!wifiConnect()) {
+    // 没有可用凭据或连接超时：进入网页配网（保存后自动重启，不返回）
+    wifiProvisionRun();
+  }
 
   displayShowProgress("INITIALIZING", "Init camera...");
   cameraInit();
 
   displayShowProgress("INITIALIZING", "Syncing NTP...");
   ntpSync();
+
+  // WiFi 正常模式：启动局域网配置服务（监测网页的“设备 WiFi”面板经后端调用它）
+  wifiWebStartSta();
 
   g_nextSample = millis();
   g_nextRetry  = millis() + 5000;
@@ -125,6 +132,7 @@ void setup() {
 void loop() {
   wifiEnsure();
   ntpRetry();
+  wifiWebLoop();
 
   switch (g_state) {
     case State::Idle: {
@@ -134,7 +142,7 @@ void loop() {
         float w = scaleReadGrams();
         if (!isnan(w)) { g_lastWeight = w; displayShowWeight(w); }
         if (scaleCheckEvent(w)) {
-          Serial.printf("[MAIN] defecation event! weight=%.1fg\n", g_lastWeight);
+          Serial.printf("[MAIN] defecation event! peak=%.1fg (now=%.1fg)\n", scaleGetEventPeak(), g_lastWeight);
           g_state = State::Capture;
           displayShowScreen(Screen::Capturing);
         }
@@ -144,7 +152,7 @@ void loop() {
 
     case State::Capture: {
       CapturedPhoto photo;
-      float w = g_lastWeight;   // NaN 时上传函数会自动省略 weight_g 字段
+      float w = scaleGetEventPeak();   // 用事件峰值，避免被回落低值覆盖
       if (cameraCapture(photo) && photo.len > 0) {
         int64_t ts = nowMillis();
         LOG("[MAIN] captured %u bytes, ts=%lld\n", (unsigned)photo.len, (long long)ts);

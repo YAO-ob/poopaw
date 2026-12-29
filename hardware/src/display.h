@@ -31,3 +31,4 @@ void displayShowResult(const AnalysisResult& r);   // 根据结果自动选 Norm
 void displayShowWeight(float grams);                // 待机页底部刷新重量（不重绘整个屏幕）
 void displayShowError(const String& msg);           // 红色错误页
 void displayShowProgress(const String& title, const String& sub); // 上传/分析过渡页
+void displayShowWifiSetup();                        // 配网模式提示页（热点 + 配网地址）

@@ -11,7 +11,8 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from app.ai import vlm
-from app.core.response import ApiResponse
+from app.core.response import ApiResponse, Err
+from app.services import device_wifi
 
 router = APIRouter(prefix="/settings")
 
@@ -22,6 +23,14 @@ class VlmConfigIn(BaseModel):
     api_base: Optional[str] = None
     api_key: Optional[str] = None
     model: Optional[str] = None
+
+
+class DeviceWifiIn(BaseModel):
+    """保存设备 WiFi 的请求体（device_id 可选，默认自动发现局域网里的设备）。"""
+
+    ssid: str
+    password: str = ""
+    device_id: Optional[str] = None
 
 
 def _public_config() -> dict:
@@ -118,3 +127,40 @@ def test_vlm_settings(body: VlmConfigIn):
                 "error": f"{type(e).__name__}: {str(e)[:300]}",
             }
         )
+
+
+# ================= 设备 WiFi 配置（API.md 第 11 节） =================
+# 监测 Web 通过后端代理访问设备；设备必须已连在同一个局域网（WiFi）。
+# 设备离线（首次配网/换到连不上的 WiFi）时只能使用设备热点 Poopaw-Setup 的本地配网页。
+
+
+@router.get("/wifi")
+def get_device_wifi(device_id: Optional[str] = None):
+    """查询设备当前 WiFi 状态；设备离线返回 online=false（HTTP 200，code=0）。"""
+    return ApiResponse.ok(device_wifi.get_status(device_id))
+
+
+@router.post("/wifi/scan")
+def scan_device_wifi(device_id: Optional[str] = None):
+    """让设备扫描周围 WiFi（阻塞约 2s），返回 networks 列表。"""
+    try:
+        data = device_wifi.scan(device_id)
+    except device_wifi.DeviceOfflineError as e:
+        raise Err.unavailable(str(e) or "设备不在线，无法扫描 WiFi") from e
+    except device_wifi.DeviceApiError as e:
+        raise Err.bad_request(str(e)) from e
+    return ApiResponse.ok(data)
+
+
+@router.post("/wifi")
+def save_device_wifi(body: DeviceWifiIn):
+    """保存 WiFi 到设备 NVS 并触发设备重启；密码只转发给设备，不经后端落盘。"""
+    try:
+        data = device_wifi.save(body.ssid, body.password or "", body.device_id)
+    except ValueError as e:
+        raise Err.bad_request(str(e)) from e
+    except device_wifi.DeviceOfflineError as e:
+        raise Err.unavailable(str(e) or "设备不在线，无法保存 WiFi 配置") from e
+    except device_wifi.DeviceApiError as e:
+        raise Err.bad_request(str(e)) from e
+    return ApiResponse.ok(data)

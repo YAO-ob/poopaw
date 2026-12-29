@@ -89,6 +89,40 @@ HX711 ──────────────── 称重传感器（E+/E-/A
 
 > 🔴 **后端监听地址**：后端默认监听 `127.0.0.1`，ESP32 无法访问。启动后端时需监听 `0.0.0.0`，例如 `uvicorn app.main:app --host 0.0.0.0 --port 8000`，并确保电脑防火墙放行 8000 端口。
 
+### 3.1 网页配网（免改代码换 WiFi）
+
+WiFi 凭据按以下优先级选择：
+
+1. **NVS（Preferences）中网页配网保存的 SSID/密码**（命名空间 `poopaw-wifi`，键 `ssid` / `pass`）；
+2. NVS 为空时，回退到 `config.h` 的 `WIFI_SSID` / `WIFI_PASSWORD`（编译宏 / 工厂默认值）。
+
+触发配网的条件：没有可用凭据（NVS 为空，且编译宏为空或仍是占位符 `YOUR_WIFI_SSID`），**或**用当前凭据连接超过 `WIFI_TIMEOUT_MS` 失败。能连上则不进入配网，启动流程与原来一致。
+
+配网步骤：
+
+1. 板子上电，连接失败后自动进入配网模式，屏幕显示 `WIFI SETUP MODE / Poopaw-Setup / 192.168.4.1`；
+2. 手机连接开放热点 **`Poopaw-Setup`**（无密码）；
+3. 浏览器打开 **`http://192.168.4.1`**；
+4. 点「扫描周围 WiFi」，在列表中选自己的 SSID（显示信号强度和是否加密，中文 SSID 正常显示），输入密码后点「保存并连接」；
+5. 页面提示「配置已保存，正在重启连接」，设备自动重启并以新配置连网，串口打印 `[WIFI] using saved config: ...` 与 `[WIFI] connected, IP=...`。
+
+说明：
+
+- **两种入口（设备在线时优先用监测 Web，离线时用热点兜底）**：
+  - 设备已联网：监测前端「系统设置 → 设备 WiFi」经后端下发/更换 WiFi，无需手机连热点。后端通过 mDNS 服务 `_poopaw-device._tcp`（TXT `device=LITTER-001`）发现设备；设备在 80 端口提供 `GET /api/device/wifi/status`、`GET /api/device/wifi/scan`、`POST /api/device/wifi`，保存后同样写入 NVS 并重启。后端接口见 `backend/API.md` 第 11 节。
+  - 设备离线（首次使用，或换到当前连不上的 WiFi）：监测 Web 访问不到设备，只能用上面的 `Poopaw-Setup` 热点 + `192.168.4.1` 本地页面兜底。
+  - 设备联网后，本地配网页也可通过 `http://<设备当前 IP>/`（支持 mDNS 的系统上可用 `http://litter-monitor.local/`）访问；STA 模式下点「扫描」会让设备短暂离网重连，约 8–10 秒后返回结果。
+- 配置保存在 NVS，断电或仅重烧 app 都不会丢失；之后开机直接连网、不进配网，mDNS / 拍照上传流程不受影响（配网只负责 WiFi，后端地址仍走 `BACKEND_BASE` 的 mDNS 域名）。
+- 只有网页保存的配置会写入 NVS；编译宏只作为 NVS 为空时的默认值，不会被自动写入。
+- 想重新配网：让旧 WiFi 不可用（关路由 / 改密码）后重启即可自动进入配网；也可只清空 NVS（需先按 §4 进入下载模式）：
+
+```powershell
+C:\pio\packages\tool-esptool\esptool.exe --chip esp32 --port COM3 --before no-reset --after hard-reset erase-region 0x9000 0x5000
+```
+
+  `0x9000/0x5000` 是 `partitions.csv` 的 nvs 分区；只清 NVS，不动 app 和 LittleFS 图片缓存。
+- 配网热点是开放热点，WiFi 密码以明文存于 NVS，仅适用于本地配网场景；配网完成后热点不再开启。
+
 ---
 
 ## 4. 编译与烧录

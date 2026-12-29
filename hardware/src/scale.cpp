@@ -7,10 +7,17 @@ static HX711 g_scale;
 static bool  g_ready = false;
 #endif
 
+// 调试期串口诊断：每秒打印一次称重读数与 HX711 内部 offset/scale。
+// 排查完毕可设为 0 关闭。
+#ifndef SCALE_DIAG_LOG
+#define SCALE_DIAG_LOG 1
+#endif
+
 // ===== 排便事件检测状态机（真实/仿真共用，仿真即用于验证此逻辑） =====
 enum class ScaleState : uint8_t { Empty, Occupied, Cooling };
 static ScaleState g_state = ScaleState::Empty;
 static float   g_peak         = 0;      // 本次占用峰值
+static float   g_lastEventPeak = 0;     // 最近一次确认事件的峰值（供 main.cpp 记录/上传）
 static uint32_t g_occupyStart = 0;      // 占用起始时刻
 static uint32_t g_cooldownUntil = 0;
 
@@ -21,13 +28,24 @@ void scaleInit() {
   g_peak = 0;
 #else
   g_scale.begin(HX711_DOUT_PIN, HX711_SCK_PIN, SCALE_GAIN);
+#if SCALE_DIAG_LOG
+  Serial.printf("[SCALE] begin DOUT=%d SCK=%d ready=%d\n",
+                HX711_DOUT_PIN, HX711_SCK_PIN, g_scale.is_ready() ? 1 : 0);
+#endif
   if (!g_scale.is_ready()) {
     uint32_t t = millis();
     while (!g_scale.is_ready() && millis() - t < 3000) delay(10);
   }
   g_scale.set_scale(SCALE_CALIBRATION);
+#if SCALE_DIAG_LOG
+  Serial.printf("[SCALE] tare %d samples ...\n", SCALE_TARE_SAMPLES);
+#endif
   g_scale.tare(SCALE_TARE_SAMPLES);   // 上电去皮
   g_ready = g_scale.is_ready();
+#if SCALE_DIAG_LOG
+  Serial.printf("[SCALE] init done: ready=%d offset=%ld scale=%.1f\n",
+                g_ready ? 1 : 0, g_scale.get_offset(), g_scale.get_scale());
+#endif
   g_state = ScaleState::Empty;
 #endif
 }
@@ -54,6 +72,15 @@ float scaleReadGrams() {
     else return NAN;
   }
   float v = g_scale.get_units(3);
+#if SCALE_DIAG_LOG
+  static uint32_t lastDiagMs = 0;
+  if (millis() - lastDiagMs >= 1000) {
+    lastDiagMs = millis();
+    Serial.printf("[SCALE] diag: units=%.3f raw_est=%ld offset=%ld scale=%.1f ready=%d\n",
+                  v, g_scale.get_offset() + (long)(v * g_scale.get_scale()),
+                  g_scale.get_offset(), g_scale.get_scale(), g_ready ? 1 : 0);
+  }
+#endif
   if (isnan(v) || v < -5000 || v > 50000) { g_ready = false; return NAN; }
   return v;
 #endif
@@ -94,6 +121,7 @@ bool scaleCheckEvent(float grams) {
         g_state = ScaleState::Cooling;
         g_cooldownUntil = now + SCALE_DEBOUNCE_MS;
         bool confirmed = (dwell >= SCALE_MIN_OCCUPY_MS && g_peak > SCALE_TRIGGER_GRAMS);
+        if (confirmed) g_lastEventPeak = g_peak;   // 先保存峰值，再清零（避免 main.cpp 拿到回落低值）
         g_peak = 0;
         if (confirmed) return true;             // 确认一次排便事件
       }
@@ -103,4 +131,10 @@ bool scaleCheckEvent(float grams) {
       break;
   }
   return false;
+}
+
+// 返回最近一次确认事件的峰值重量（克）。事件确认瞬间由 scaleCheckEvent 保存，
+// 供 main.cpp 记录/上传使用，避免 g_lastWeight 被回落后的低值覆盖。
+float scaleGetEventPeak() {
+  return g_lastEventPeak;
 }

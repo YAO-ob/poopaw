@@ -17,6 +17,10 @@ import type {
   CatCreate,
   CatOut,
   CatUpdate,
+  DeviceWifiSaveBody,
+  DeviceWifiSaveResult,
+  DeviceWifiScanResult,
+  DeviceWifiStatus,
   VlmSettings,
   VlmSettingsUpdate,
   VlmTestResult,
@@ -270,4 +274,21 @@ export function saveVlmSettings(body: VlmSettingsUpdate): Promise<VlmSettings> {
 /** 10.4 POST /api/settings/vlm/test —— 测试连通性（不保存），body 可传当前表单值 */
 export function testVlmSettings(body?: VlmSettingsUpdate): Promise<VlmTestResult> {
   return post<VlmTestResult>('/settings/vlm/test', body ?? {})
+}
+
+/** 11. 设备 WiFi 配置 /api/settings/wifi —— 字段严格对齐 API.md 第 11 节 */
+
+/** 11.1 GET /api/settings/wifi —— 查询设备当前 WiFi 状态（设备离线时 online=false，HTTP 仍 200） */
+export function getDeviceWifiStatus(): Promise<DeviceWifiStatus> {
+  return get<DeviceWifiStatus>('/settings/wifi')
+}
+
+/** 11.2 POST /api/settings/wifi/scan —— 让设备扫描周围 WiFi（约 10 秒，设备会短暂重连） */
+export function scanDeviceWifi(): Promise<DeviceWifiScanResult> {
+  return post<DeviceWifiScanResult>('/settings/wifi/scan')
+}
+
+/** 11.3 POST /api/settings/wifi —— 保存 WiFi 到设备 NVS（设备随后重启重连） */
+export function saveDeviceWifi(body: DeviceWifiSaveBody): Promise<DeviceWifiSaveResult> {
+  return post<DeviceWifiSaveResult>('/settings/wifi', body)
 }

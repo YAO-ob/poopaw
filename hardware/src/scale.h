@@ -16,3 +16,6 @@ bool scaleIsCoolingDown();
 
 // 重置状态机（手动取消当前占用）
 void scaleReset();
+
+// 返回最近一次确认事件的峰值重量（克），用于记录/上传
+float scaleGetEventPeak();

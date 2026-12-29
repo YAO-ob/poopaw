@@ -1,6 +1,6 @@
 # 宠物猫粪便健康监测系统 — 后端 API 契约
 
-> 版本：v1.4  ｜  基线日期：2026-12-15
+> 版本：v1.5  ｜  基线日期：2026-12-29
 > 本文件是硬件端、AI 分析模块、前端三方的**唯一接口事实源（single source of truth）**。
 > 字段名、类型、状态枚举一旦变更，必须同步修改本文件并通知所有调用方。
 
@@ -628,3 +628,99 @@ data: {"type":"done","reply":"先别太担心……","mode":"llm","reason":null}
 
 ### 错误码（配置）
 - `42200`：请求体校验失败。
+
+---
+
+## 11. 设备 WiFi 配置（/api/settings/wifi）
+
+> **能力边界**：本节接口由后端经局域网（mDNS 发现 ESP32）代理到设备的本地配置接口，**仅在设备已联网时可用**。
+> 设备离线（首次使用、换到当前连不上的 WiFi、WiFi 密码错误）时，后端无法访问设备；此时请让手机连接设备热点 `Poopaw-Setup`（开放热点，无密码），浏览器打开 `http://192.168.4.1`，使用设备自带的本地配网页完成配网。两种方式最终都把 SSID/密码写入设备的 NVS（Preferences 命名空间 `poopaw-wifi`）。
+>
+> 设备发现：固件联网后在 mDNS 注册 `_poopaw-device._tcp.local.`（端口 80，TXT `device=LITTER-001`）。后端需与设备处于同一局域网。
+
+### 11.1 GET /api/settings/wifi — 查询设备 WiFi 状态
+
+- **Query**：`device_id`（string，可选；不传则取局域网内发现的第一个设备）
+- **响应 data**：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| online | bool | 后端是否发现设备并能访问其配置服务 |
+| device_id | string \| null | 设备编号（在线时由设备返回；离线时回显请求值或 null） |
+| mode | string \| null | 设备当前模式：`sta`（正常联网）/ `ap`（配网热点）；离线为 null |
+| connected | bool | 设备当前是否已连上 WiFi（仅在线时返回） |
+| ssid | string \| null | 当前连接的 WiFi 名称（仅在线时返回） |
+| rssi | int \| null | 当前信号强度 dBm（仅在线时返回） |
+| ip | string \| null | 设备局域网 IP（仅在线时返回） |
+| saved | bool | 设备 NVS 中是否已保存过网页/监测页设置的 WiFi（仅在线时返回） |
+
+- 设备离线时**不是错误**：HTTP 200，`code=0`，`data.online=false`。响应绝不包含 WiFi 密码。
+- 设备在线示例：
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "online": true,
+    "device_id": "LITTER-001",
+    "mode": "sta",
+    "connected": true,
+    "ssid": "LIU",
+    "rssi": -52,
+    "ip": "192.168.32.217",
+    "saved": false
+  }
+}
+```
+
+### 11.2 POST /api/settings/wifi/scan — 扫描设备周围 WiFi
+
+- **Query**：`device_id`（可选）
+- **Body**：无
+- **响应 data**：
+
+```json
+{
+  "networks": [
+    { "ssid": "LIU", "rssi": -52, "secure": true },
+    { "ssid": "湘缘养生馆", "rssi": -84, "secure": true }
+  ]
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| networks[].ssid | string | WiFi 名称（UTF-8 原样，中文/emoji 不转码）；已过滤隐藏网络并对同名 AP 去重 |
+| networks[].rssi | int | 信号强度 dBm，按从强到弱排序 |
+| networks[].secure | bool | 是否加密（非开放网络为 true） |
+
+- 设备扫描为阻塞操作，STA 模式下设备会短暂离网重连，整个请求通常需要约 8–10 秒；后端超时 20 秒。
+- **错误码**：`50300` 设备离线/扫描无响应；`40000` 设备返回错误。
+
+### 11.3 POST /api/settings/wifi — 保存 WiFi 到设备
+
+- **Content-Type**：`application/json`
+- **Body**：
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| ssid | string | 是 | WiFi 名称；UTF-8 编码后 1–32 字节 |
+| password | string | 否 | WiFi 密码；开放网络留空；非空时为 8–63 位，或 64 位十六进制 |
+| device_id | string | 否 | 指定设备编号；不传则自动发现局域网内的设备 |
+
+- **行为**：后端校验 → 转发给设备 → 设备写入 NVS → 设备返回成功响应后延迟约 1.5 秒自动重启，并尝试连接新 WiFi。保存成功后旧连接会中断，设备重新上线通常需要 10–40 秒（含启动与 NTP 同步）。
+- **响应 data**：
+
+```json
+{ "message": "配置已保存，正在重启连接" }
+```
+
+- 密码只从请求体透传给设备，不写入后端数据库/日志，响应不回显。
+- **错误码**：`40000` 参数校验失败或设备拒绝（如 SSID 为空/超长、密码长度不合法）；`50300` 设备离线/不可达；`42200` 请求体字段类型错误。
+- 若设备因新 WiFi 不可用而重启后进入配网模式，请使用 `Poopaw-Setup` 本地页面（见本节开头的能力边界）。
+
+### 11.4 安全说明
+
+- 本节接口与设备本地配置接口均未做登录鉴权，适用于可信局域网/毕设演示场景；请勿将设备配置端口暴露到公网。
+- WiFi 密码在设备 NVS（Preferences）中为明文存储，配网热点 `Poopaw-Setup` 为开放热点（无密码），仅建议在本地配网时短时使用。

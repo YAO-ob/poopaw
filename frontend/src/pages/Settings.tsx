@@ -16,6 +16,7 @@ import type { VlmSettings, VlmSettingsUpdate, VlmTestResult } from '../api/types
 import { ApiError } from '../api/client'
 import { toast } from '../components/Toast'
 import { Loading, ErrorBox } from '../components/State'
+import DeviceWifiCard from '../components/DeviceWifiCard'
 
 /** 服务商预设：点选即回填 base_url + model */
 const PROVIDERS: { label: string; url: string; model: string }[] = [
@@ -177,7 +178,15 @@ export default function Settings() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-800">系统设置 / 大模型配置</h1>
+        <h1 className="text-xl font-semibold text-slate-800">系统设置</h1>
+        <p className="mt-1 text-sm text-slate-500">设备 WiFi 配置与 AI 大模型配置，保存后立即生效。</p>
+      </div>
+
+      {/* 设备 WiFi：设备在线时由后端经局域网下发；离线时走 Poopaw-Setup 热点兜底 */}
+      <DeviceWifiCard />
+
+      <div>
+        <h2 className="text-lg font-semibold text-slate-800">AI 大模型（VLM）配置</h2>
         <p className="mt-1 text-sm text-slate-500">
           选择服务商并填入 API Key 即可（/api/settings/vlm，字段对齐 API.md 第 10 节），保存后立即生效。
         </p>

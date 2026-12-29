@@ -5,8 +5,14 @@
 #pragma once
 
 // ---------------- WiFi ----------------
+// 真实凭据放在同目录 config_local.h（已被 .gitignore 忽略，不进仓库）。
+// 若 config_local.h 不存在，回退到下面的占位符（编译能过，但连不上 WiFi）。
+#if __has_include("config_local.h")
+#include "config_local.h"
+#else
 #define WIFI_SSID        "YOUR_WIFI_SSID"
 #define WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"
+#endif
 #define WIFI_TIMEOUT_MS  20000          // 连接超时
 
 // ---------------- 后端 ----------------

@@ -290,3 +290,37 @@ export interface VlmSettingsUpdate {
   api_key?: string
   model?: string
 }
+
+// ---------- 11. /api/settings/wifi —— 设备 WiFi 配置（字段对齐 API.md 第 11 节） ----------
+export interface DeviceWifiStatus {
+  /** 后端是否在局域网中找到了设备并能访问其配置服务 */
+  online: boolean
+  device_id?: string | null
+  mode?: 'sta' | 'ap' | string | null
+  connected?: boolean
+  ssid?: string | null
+  rssi?: number | null
+  ip?: string | null
+  /** 设备 NVS 中是否已有网页/监测页保存的 WiFi 配置 */
+  saved?: boolean
+}
+
+export interface WifiNetwork {
+  ssid: string
+  rssi: number
+  secure: boolean
+}
+
+export interface DeviceWifiScanResult {
+  networks: WifiNetwork[]
+}
+
+export interface DeviceWifiSaveBody {
+  ssid: string
+  password: string
+  device_id?: string
+}
+
+export interface DeviceWifiSaveResult {
+  message: string
+}

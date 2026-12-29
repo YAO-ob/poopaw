@@ -98,6 +98,22 @@ void displayShowProgress(const String& title, const String& sub) {
   tft.drawString(sub, 160, 120);
 }
 
+// 配网模式提示页：屏幕字体仅含 ASCII 字形，故沿用现有英文提示（中文见串口/手机页面）
+void displayShowWifiSetup() {
+  tft.fillScreen(TFT_BLACK);
+  drawHeader("WIFI SETUP MODE");
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.setTextSize(2);
+  tft.drawString("Poopaw-Setup", 160, 78);
+  tft.setTextSize(1);
+  tft.drawString("Connect to this open WiFi hotspot", 160, 112);
+  tft.drawString("then open in your phone browser:", 160, 130);
+  tft.setTextSize(2);
+  tft.drawString("192.168.4.1", 160, 168);
+  tft.setTextSize(1);
+  tft.drawString("Scan / choose WiFi / enter password / save", 160, 205);
+}
+
 void displayShowError(const String& msg) {
   g_lastScreen = Screen::ErrorText;
   tft.fillScreen(TFT_RED);
